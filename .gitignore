@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dev-dist/
+data/
+*.log
+.env
+# the Umbrel store entry is its own repository
+umbrel-store/
