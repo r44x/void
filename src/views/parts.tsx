@@ -1,0 +1,57 @@
+import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { MAX_TEXT } from '../../shared/schema.ts'
+import { addTodo } from '../todos.ts'
+
+/** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
+export function InlineEdit(props: { initial: string; label: string; onCommit: (value: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(props.initial)
+  const commit = () => {
+    const text = value.trim()
+    if (text && text !== props.initial) props.onCommit(text)
+    else props.onCancel()
+  }
+  return (
+    <input
+      className="edit"
+      aria-label={props.label}
+      value={value}
+      maxLength={MAX_TEXT}
+      autoFocus
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setValue(event.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') props.onCancel()
+      }}
+    />
+  )
+}
+
+/** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
+export function AddTodo({ listId }: { listId: string }) {
+  const [text, setText] = useState('')
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const clean = text.trim()
+    if (!clean) return
+    addTodo(listId, clean)
+    setText('')
+  }
+  return (
+    <form className="add" onSubmit={submit}>
+      <span className="mark dim" aria-hidden="true">
+        {' + '}
+      </span>
+      <input
+        aria-label="Add a task"
+        placeholder="add a task"
+        value={text}
+        maxLength={MAX_TEXT}
+        enterKeyHint="done"
+        autoComplete="off"
+        onChange={(event) => setText(event.currentTarget.value)}
+      />
+    </form>
+  )
+}

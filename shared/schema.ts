@@ -1,0 +1,43 @@
+import { isStamp } from './hlc.ts'
+import type { Fields, Op } from './records.ts'
+
+type FieldType = 'string' | 'boolean'
+
+/** Every collection that syncs, and the fields each record may carry. */
+export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
+  lists: { name: 'string', position: 'string' },
+  todos: { listId: 'string', text: 'string', done: 'boolean', position: 'string' },
+  /** Small key/value settings; the record id is the key. */
+  settings: { value: 'string' },
+}
+
+export const MAX_TEXT = 2000
+export const MAX_OPS_PER_REQUEST = 500
+const ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Checks a write received from a device. Returns the clean write, or a reason it is refused. */
+export function parseOp(input: unknown): Op | string {
+  if (typeof input !== 'object' || input === null) return 'op is not an object'
+  const { collection, id, ts, fields, deleted } = input as Record<string, unknown>
+  if (typeof collection !== 'string' || !Object.hasOwn(COLLECTIONS, collection)) return 'unknown collection'
+  if (typeof id !== 'string' || !ID.test(id)) return 'bad id'
+  if (!isStamp(ts)) return 'bad stamp'
+  if (deleted !== undefined && deleted !== true) return 'bad deleted flag'
+  const op: Op = { collection, id, ts }
+  if (deleted) op.deleted = true
+  if (fields !== undefined) {
+    if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return 'bad fields'
+    const allowed = COLLECTIONS[collection]!
+    const clean: Fields = {}
+    for (const [name, value] of Object.entries(fields)) {
+      const type = allowed[name]
+      if (!type) return `unknown field ${name}`
+      if (typeof value !== type) return `field ${name} must be a ${type}`
+      if (typeof value === 'string' && value.length > MAX_TEXT) return `field ${name} is too long`
+      clean[name] = value as string | boolean
+    }
+    op.fields = clean
+  }
+  if (!op.fields && !op.deleted) return 'op changes nothing'
+  return op
+}

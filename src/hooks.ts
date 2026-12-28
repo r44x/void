@@ -102,16 +102,3 @@ export function useInstall(): Install {
 
   return { installed, canPrompt: event !== null, prompt }
 }
-
-const WRITES_KEY = 'void.localWrites'
-
-/** A number kept only on this device. Raising it with no network proves local saving works. */
-export function useLocalWrites(): [number, () => void] {
-  const [count, setCount] = useState(() => Number(localStorage.getItem(WRITES_KEY) ?? 0))
-  const add = useCallback(() => {
-    const next = count + 1
-    localStorage.setItem(WRITES_KEY, String(next))
-    setCount(next)
-  }, [count])
-  return [count, add]
-}

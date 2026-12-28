@@ -7,11 +7,26 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { startServiceWorker } from './pwa.ts'
+import { startStore } from './sync/store.ts'
 
 startServiceWorker()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+const root = createRoot(document.getElementById('root')!)
+
+// The data on this device is loaded before the first paint, so screens never flash empty.
+startStore().then(
+  () =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  (error: unknown) => {
+    console.error(error)
+    root.render(
+      <p className="fatal">
+        VOID could not open its storage on this device. Private browsing windows and full disks are the usual causes.
+      </p>,
+    )
+  },
 )
