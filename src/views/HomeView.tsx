@@ -7,7 +7,7 @@ import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { pinList, setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo } from './parts.tsx'
+import { AddTodo, taskCount } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
 const HEADLINES = 10
@@ -113,7 +113,7 @@ function Todos() {
     <section className="home-todos">
       <h2>
         <Link to={`/todos/${main.id}`}>{main.name}</Link>
-        <span>{openCount(main.id)} open</span>
+        <span>{taskCount(openCount(main.id))}</span>
       </h2>
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
       <ul className="todo-list">
@@ -140,7 +140,7 @@ function Todos() {
                 <span className="other-name">{list.name}</span>
                 <span className="other-count">
                   {openCount(list.id)}
-                  <span className="other-open"> open</span>
+                  <span className="other-open"> {openCount(list.id) === 1 ? 'task' : 'tasks'}</span>
                 </span>
               </button>
             ))}

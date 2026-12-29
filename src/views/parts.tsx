@@ -29,6 +29,11 @@ export function InlineEdit(props: { initial: string; label: string; onCommit: (v
 }
 
 /** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
+/** "1 task", "3 tasks": how a list's count of tasks still to do is worded. */
+export function taskCount(open: number): string {
+  return open === 1 ? '1 task' : `${open} tasks`
+}
+
 export function AddTodo({ listId }: { listId: string }) {
   const [text, setText] = useState('')
   const submit = (event: FormEvent) => {
