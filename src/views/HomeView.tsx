@@ -44,7 +44,7 @@ function Headlines() {
       </h2>
       {feeds.length === 0 ? (
         <div className="empty">
-          <p className="dim">No feeds yet.</p>
+          <p className="dim">No feeds yet</p>
           <p>
             <Link className="action" to="/feeds/manage">
               add your first feed
@@ -52,7 +52,7 @@ function Headlines() {
           </p>
         </div>
       ) : shown.length === 0 ? (
-        <p className="dim empty">Nothing unread.</p>
+        <p className="dim empty">Nothing unread</p>
       ) : (
         <>
           {shown.map((article) => (
@@ -97,7 +97,7 @@ function Todos() {
     return (
       <section className="home-todos">
         <h2>Todos</h2>
-        <p className="dim">No lists yet.</p>
+        <p className="dim">No lists yet</p>
         <p>
           <Link className="action" to="/todos">
             create a list
@@ -121,7 +121,7 @@ function Todos() {
         {todos.map((todo) => (
           <li key={todo.id}>
             <button type="button" role="checkbox" aria-checked={todo.done} className="todo-tick" onClick={() => setTodoDone(todo.id, !todo.done)}>
-              <span className={todo.done ? 'mark ok' : 'mark dim'} aria-hidden="true">
+              <span className="mark dim" aria-hidden="true">
                 {todo.done ? '[x]' : '[ ]'}
               </span>
               <span className={todo.done ? 'todo-label done' : 'todo-label'}>{todo.text}</span>

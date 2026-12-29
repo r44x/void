@@ -234,7 +234,7 @@ function Stream({ saved }: { saved: boolean }) {
 
       {openId === null && wide && listed.length > 0 && (
         <aside className="reader reader-idle">
-          <p>Choose an article to read it here.</p>
+          <p>Choose an article to read it here</p>
           <dl className="keys">
             <dt>j / k</dt>
             <dd>next, previous</dd>
@@ -268,7 +268,7 @@ function Stream({ saved }: { saved: boolean }) {
                   ‹ back
                 </button>
               </div>
-              <p className="dim empty">This article is not on this device any more.</p>
+              <p className="dim empty">This article is not on this device any more</p>
             </div>
           )}
         </article>
@@ -347,12 +347,12 @@ function FeedPicker(props: {
 function EmptyStream(props: { mode: Mode; hasFeeds: boolean; filtered: boolean; everSynced: boolean; syncing: boolean; onShowAll: () => void }) {
   const { mode, hasFeeds, filtered, everSynced, syncing, onShowAll } = props
   if (!everSynced) {
-    return <p className="dim empty">{syncing ? 'Fetching your articles…' : 'Articles will appear once this device has reached the server.'}</p>
+    return <p className="dim empty">{syncing ? 'Fetching your articles…' : 'Articles will appear once this device has reached the server'}</p>
   }
   if (!hasFeeds) {
     return (
       <div className="empty">
-        <p className="dim">No feeds yet.</p>
+        <p className="dim">No feeds yet</p>
         <p>
           <Link className="action" to="/feeds/manage">
             add your first feed
@@ -443,7 +443,7 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
             <span className="reader-next-title">{next.title}</span>
           </Link>
         ) : (
-          <p className="dim">End of the list.</p>
+          <p className="dim">End of the list</p>
         )}
       </div>
     </div>

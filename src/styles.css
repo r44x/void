@@ -86,7 +86,7 @@ a {
 
 .top h1 {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: 0.2em;
 }
 
@@ -112,7 +112,7 @@ a {
 .top-nav a[aria-current='page'],
 .tabs a[aria-current='page'] {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .tabs {
@@ -148,10 +148,8 @@ section h2 {
   padding-bottom: 7px;
   border-bottom: 1px solid var(--rule);
   color: var(--dim);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .row {
@@ -368,8 +366,6 @@ button.mark {
 h2 .edit {
   flex: 1;
   color: var(--text);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .add {
@@ -443,7 +439,7 @@ main.view-todos {
 
 .lists a[aria-current='page'] {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .lists .count {
@@ -561,7 +557,7 @@ main.view-feeds {
 
 .modes button[aria-pressed='true'] {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .mark-all.ok {
@@ -590,9 +586,7 @@ main.view-feeds {
 .count {
   flex: none;
   color: var(--dim);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
 .picker {
@@ -609,7 +603,7 @@ main.view-feeds {
 
 .picker a[aria-current='true'] {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .picker-name {
@@ -659,7 +653,7 @@ main.view-feeds {
   margin-top: 4px;
   overflow: hidden;
   color: var(--dim);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -709,7 +703,7 @@ main.view-feeds {
   margin-top: 8px;
   overflow-wrap: anywhere;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 30px;
 }
 
@@ -885,9 +879,7 @@ main.view-feeds {
 }
 
 .reader-next .dim {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
 .reader-next-title {
@@ -1013,7 +1005,7 @@ main.view-feeds {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 20px;
-  padding: 10px 0 4px;
+  padding: 8px 0 4px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -1033,7 +1025,7 @@ main.view-feeds {
 }
 
 .feed-meta {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -1057,7 +1049,7 @@ main.view-feeds {
 
 .hint {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -1170,7 +1162,7 @@ main.view-weather {
   display: block;
   overflow: hidden;
   color: var(--dim);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1246,7 +1238,7 @@ main.view-weather {
 
 .now-temp {
   font-size: 48px;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 56px;
 }
 
@@ -1270,7 +1262,7 @@ main.view-weather {
 .hour-grid .w-when,
 .hour-grid .w-rain {
   min-height: 16px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -1330,7 +1322,7 @@ main.view-weather {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -1373,7 +1365,7 @@ main.view-weather {
 
 .place-name[aria-pressed='true'] > :first-child {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .place-actions {

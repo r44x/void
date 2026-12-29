@@ -37,7 +37,7 @@ export function StatusView() {
         </h2>
         <dl>
           <Row label="state">
-            <span className={sync.state === 'synced' ? 'ok' : sync.state === 'syncing' ? 'dim' : 'warn'}>{SYNC_WORDS[sync.state]}</span>{' '}
+            <span className={sync.state === 'synced' ? undefined : sync.state === 'syncing' ? 'dim' : 'warn'}>{SYNC_WORDS[sync.state]}</span>{' '}
             <button type="button" className="action" onClick={() => void syncNow()}>
               sync now
             </button>
@@ -58,25 +58,25 @@ export function StatusView() {
         </h2>
         <dl>
           <Row label="network">
-            <span className={online ? 'ok' : 'warn'}>{online ? 'online' : 'offline'}</span>
+            <span className={online ? undefined : 'warn'}>{online ? 'online' : 'offline'}</span>
           </Row>
           <Row label="server">
             {server.reachable === null && <span className="dim">checking</span>}
-            {server.reachable === true && <span className="ok">reachable</span>}
+            {server.reachable === true && <span>reachable</span>}
             {server.reachable === false && <span className="warn">out of reach</span>}
             {server.lastReachedAt && <span className="dim"> · last answer {formatSeconds(new Date(server.lastReachedAt))}</span>}
           </Row>
           <Row label="secure (https)">
-            {isSecureContext ? <span className="ok">yes</span> : <span className="warn">no, offline cannot work here</span>}
+            {isSecureContext ? <span>yes</span> : <span className="warn">no, offline cannot work here</span>}
           </Row>
           <Row label="offline copy">
-            {offlineCopy === 'ready' && <span className="ok">ready on this device</span>}
+            {offlineCopy === 'ready' && <span>ready on this device</span>}
             {offlineCopy === 'preparing' && <span className="dim">preparing</span>}
             {offlineCopy === 'unsupported' && <span className="warn">not available in this browser</span>}
           </Row>
           <Row label="installed">
             {install.installed ? (
-              <span className="ok">yes</span>
+              <span>yes</span>
             ) : install.canPrompt ? (
               <button type="button" className="action" onClick={install.prompt}>
                 install VOID

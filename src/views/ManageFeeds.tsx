@@ -102,7 +102,7 @@ export function ManageFeeds() {
             add
           </button>
         </form>
-        <p className={`note ${busy ? 'dim' : note?.kind === 'warn' ? 'warn' : 'ok'}`} role="status">
+        <p className={`note ${busy ? 'dim' : note?.kind === 'warn' ? 'warn' : ''}`} role="status">
           {busy ?? note?.text ?? ''}
         </p>
       </section>

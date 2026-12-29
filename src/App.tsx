@@ -25,7 +25,7 @@ function SyncBadge() {
   if (state === 'refused') return <span className="warn">sync refused</span>
   if (state === 'unreachable') return <span className="warn">{pending > 0 ? `offline · ${pending} waiting` : 'offline'}</span>
   if (state === 'syncing') return <span className="dim">syncing</span>
-  return <span className="ok">synced</span>
+  return <span className="dim">synced</span>
 }
 
 export function App() {

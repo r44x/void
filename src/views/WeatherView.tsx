@@ -87,7 +87,7 @@ export function WeatherPanel({ rows }: { rows: boolean }) {
     return (
       <section className="weather">
         <h2>Weather</h2>
-        <p className="dim">No place chosen yet.</p>
+        <p className="dim">No place chosen yet</p>
         <p>
           <Link className="action" to="/weather">
             add a place
@@ -304,7 +304,7 @@ function Places({ places, chosen, onChoose }: { places: Place[]; chosen: Place |
       </form>
       {query.length >= 2 && (
         <div className="found" role="status">
-          {!result && <p className="dim">{online ? 'Searching…' : 'Searching for places needs a connection.'}</p>}
+          {!result && <p className="dim">{online ? 'Searching…' : 'Searching for places needs a connection'}</p>}
           {result?.failed && <p className="warn">The search could not be reached. Check the connection and type again.</p>}
           {result?.found?.length === 0 && <p className="dim">No place by that name. Try the nearest larger town.</p>}
           {result?.found?.map((found) => {

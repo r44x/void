@@ -215,7 +215,7 @@ function TodoRow({ todo }: { todo: Todo }) {
         role="checkbox"
         aria-checked={todo.done}
         aria-label={todo.text}
-        className={todo.done ? 'mark ok' : 'mark dim'}
+        className="mark dim"
         onClick={() => setTodoDone(todo.id, !todo.done)}
       >
         {todo.done ? '[x]' : '[ ]'}
