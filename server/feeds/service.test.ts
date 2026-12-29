@@ -536,3 +536,29 @@ test('a thumbnail that cannot be stored costs the picture, not the server', asyn
   await feeds.idle()
   assert.equal(feeds.page(0).articles[0]!.thumb, false)
 })
+
+test('checking every feed on request waits for the answers and says what came of it', async (t) => {
+  let items: Item[] = [{ id: 'a' }]
+  let slow: (() => void) | null = null
+  const { net } = fakeNet({
+    'https://kernel.example/feed.xml': () => new Response(rss(items)),
+    'https://down.example/feed.xml': () => new Response('oops', { status: 503 }),
+    'https://slow.example/feed.xml': () => new Promise<Response>((resolve) => (slow = () => resolve(new Response(rss([{ id: 's' }], 'Slow'))))),
+  })
+  const { feeds } = testServer(t, { net, now: () => T0 })
+  await feeds.addFeed('https://kernel.example/feed.xml')
+  feeds.importOpml('<opml><body><outline text="Down" xmlUrl="https://down.example/feed.xml"/></body></opml>')
+  await feeds.idle()
+
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 0, failed: 1, pending: 0 }, 'nothing new, and one feed is down')
+  items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 2, failed: 1, pending: 0 })
+
+  // A feed that does not answer in time is reported as pending, and a fetch already under way is waited for, not started twice.
+  feeds.importOpml('<opml><body><outline text="Slow" xmlUrl="https://slow.example/feed.xml"/></body></opml>')
+  assert.deepEqual(await feeds.refreshAllAndWait(20), { checked: 3, added: 0, failed: 1, pending: 1 })
+  const waited = feeds.refreshAllAndWait()
+  slow!()
+  assert.deepEqual(await waited, { checked: 3, added: 1, failed: 1, pending: 0 })
+  await feeds.idle()
+})

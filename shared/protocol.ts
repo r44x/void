@@ -32,6 +32,18 @@ export type FeedInfo = {
   fetchedAt: number | null
 }
 
+/** What came of checking every feed at once, on request. */
+export type FeedCheck = {
+  /** How many feeds were asked. */
+  checked: number
+  /** New articles found. */
+  added: number
+  /** Feeds that could not be read. */
+  failed: number
+  /** Feeds that had not answered when the server stopped waiting; they carry on in the background. */
+  pending: number
+}
+
 /** An article as the server sends it. */
 export type ArticleInfo = {
   id: number

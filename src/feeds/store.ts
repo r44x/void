@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { FeedInfo } from '../../shared/protocol.ts'
+import type { FeedCheck, FeedInfo } from '../../shared/protocol.ts'
 import type { Fetch } from '../sync/engine.ts'
 import type { ArticleMeta, LocalDb } from '../sync/localDb.ts'
 import { forget, getCollection, onServerEvent } from '../sync/store.ts'
@@ -166,7 +166,7 @@ export async function startFeeds(localDb: LocalDb): Promise<void> {
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const UNREACHABLE = 'The server is out of reach. Feeds can be changed once it is back.'
+const UNREACHABLE = 'The server is out of reach. Try again once it is back.'
 
 async function call<T>(method: string, path: string, body?: unknown, raw?: string): Promise<Outcome<T>> {
   try {
@@ -188,5 +188,6 @@ async function call<T>(method: string, path: string, body?: unknown, raw?: strin
 export const addFeed = (url: string) => call<{ feed: FeedInfo; added: boolean }>('POST', '/api/feeds', { url })
 export const removeFeed = (id: number) => call<{ ok: true }>('DELETE', `/api/feeds/${id}`)
 export const renameFeed = (id: number, title: string | null) => call<{ ok: true }>('PATCH', `/api/feeds/${id}`, { title })
-export const refreshFeeds = () => call<{ queued: number }>('POST', '/api/feeds/refresh')
+/** Has the server read every feed now. The answer comes once they have been read, and says what was found. */
+export const checkFeedsNow = () => call<FeedCheck>('POST', '/api/feeds/refresh?wait=1')
 export const importOpml = (xml: string) => call<{ added: number; existing: number }>('POST', '/api/opml', undefined, xml)

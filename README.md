@@ -41,7 +41,7 @@ Every screen reads from a copy of the data on the device (IndexedDB), so nothing
 
 ## How feeds work
 
-The server fetches every feed each half hour and keeps the articles. Devices only download them (`GET /api/articles`), so adding or removing a feed needs the server in reach, while reading does not.
+The server fetches every feed each half hour and keeps the articles. The "refresh" button above the articles (or the `r` key) has it fetch them all at once: `POST /api/feeds/refresh?wait=1` answers when the feeds have been read, or after 25 seconds, with how many articles were new and how many feeds failed. Devices only download them (`GET /api/articles`), so adding or removing a feed needs the server in reach, while reading does not.
 
 - Each device holds the newest 500 articles by date and everything saved, with their text and small pictures. Pictures inside an article are kept once they have been seen.
 - Read and saved marks are synced records like todos, so they work offline.

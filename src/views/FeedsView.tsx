@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FeedInfo } from '../../shared/protocol.ts'
 import type { Mark } from '../feeds/articleSync.ts'
+import { checkSummary } from '../feeds/check.ts'
 import { setRead, setSaved, useMarks } from '../feeds/marks.ts'
-import { loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.ts'
+import { checkFeedsNow, loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.ts'
 import { thumbUrl } from '../feeds/thumbs.ts'
 import { formatAge, formatDayTime } from '../format.ts'
 import { useMediaQuery, useNow, useStoredChoice } from '../hooks.ts'
@@ -30,6 +31,37 @@ export function FeedsView({ section }: { section?: string }) {
   return <Stream saved={section === 'saved'} />
 }
 
+type CheckNote = { text: string; title: string; kind: 'ok' | 'warn' | 'plain' }
+
+/**
+ * Checking every feed on request. The server answers once the feeds have been read;
+ * what came of it is then shown for a few seconds where the button's word was.
+ */
+function useFeedCheck(): { busy: boolean; note: CheckNote | null; run: () => void } {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<CheckNote | null>(null)
+  const running = useRef(false)
+  const run = useCallback(() => {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    setNote(null)
+    void checkFeedsNow().then((outcome) => {
+      running.current = false
+      setBusy(false)
+      if (!outcome.ok) return setNote({ text: 'out of reach', title: outcome.error, kind: 'warn' })
+      const { short, long, trouble } = checkSummary(outcome.value)
+      setNote({ text: short, title: long, kind: trouble ? 'warn' : outcome.value.added > 0 ? 'ok' : 'plain' })
+    })
+  }, [])
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(null), 6_000)
+    return () => clearTimeout(timer)
+  }, [note])
+  return { busy, note, run }
+}
+
 function Stream({ saved }: { saved: boolean }) {
   const query = useQuery()
   const feedId = Number(query.get('feed')) || null
@@ -44,6 +76,8 @@ function Stream({ saved }: { saved: boolean }) {
   const mode: Mode = saved ? 'saved' : shown
   const [picking, setPicking] = useState(false)
   const [undo, setUndo] = useState<number[] | null>(null)
+  const check = useFeedCheck()
+  const runCheck = check.run
 
   // In the unread view an article is read the moment it is opened. It stays listed, dimmed,
   // until the view changes, so the list does not shift under the reader. The same goes for an
@@ -139,6 +173,7 @@ function Stream({ saved }: { saved: boolean }) {
       if (stepping && document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('a-row')) document.activeElement.blur()
       if (key === 'j' || key === 'n') step(open ? next : listed[0])
       else if (key === 'k' || key === 'p') step(previous)
+      else if (key === 'r') runCheck()
       else if (!open) return
       else if (key === 'escape') close()
       else if (key === 's') setSaved(open.id, !openMark?.saved)
@@ -149,7 +184,7 @@ function Stream({ saved }: { saved: boolean }) {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [open, openMark, next, previous, listed, step, close])
+  }, [open, openMark, next, previous, listed, step, close, runCheck])
 
   const choose = (to: Mode) => {
     setUndo(null)
@@ -204,7 +239,22 @@ function Stream({ saved }: { saved: boolean }) {
             <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>
               <span className="dim">feed:</span> {currentFeed?.title ?? (feedId ? 'removed feed' : 'all feeds')}
             </button>
-            <span className="count">{count}</span>
+            <span className={check.busy || check.note ? 'scope-end telling' : 'scope-end'}>
+              {feeds.length > 0 && (
+                <button
+                  type="button"
+                  className={check.note && check.note.kind !== 'plain' ? `refresh ${check.note.kind}` : 'refresh'}
+                  aria-busy={check.busy}
+                  disabled={check.busy}
+                  title={check.note?.title ?? 'Check every feed for new articles now (r)'}
+                  onClick={runCheck}
+                >
+                  <Icon name="refresh" />
+                  <span aria-live="polite">{check.busy ? 'checking…' : (check.note?.text ?? 'refresh')}</span>
+                </button>
+              )}
+              <span className="count">{count}</span>
+            </span>
           </div>
         </div>
 
@@ -245,6 +295,8 @@ function Stream({ saved }: { saved: boolean }) {
             <dd>mark read or unread</dd>
             <dt>v</dt>
             <dd>open the original</dd>
+            <dt>r</dt>
+            <dd>check for new articles</dd>
             <dt>esc</dt>
             <dd>close</dd>
           </dl>

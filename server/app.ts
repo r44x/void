@@ -188,8 +188,10 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     }
   })
 
-  app.post('/api/feeds/refresh', (c) => {
+  // With ?wait=1 the answer comes once the feeds have been read, and says what was found.
+  app.post('/api/feeds/refresh', async (c) => {
     noStore(c)
+    if (c.req.query('wait')) return c.json(await feeds.refreshAllAndWait())
     return c.json({ queued: feeds.refreshAll() })
   })
 

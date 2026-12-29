@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { FeedCheck } from '../../shared/protocol.ts'
 import { getMeta, setMeta, type Db } from '../db.ts'
 import { decodeText, FetchError, get, realNet, type Net } from '../net.ts'
 import { cleanArticle, findFeedLinks, findPageImage } from './html.ts'
@@ -79,6 +80,9 @@ const IMAGE_BYTES = 15_000_000
 const FIRST_FETCH_LIMIT = 40
 const PAGE_SIZE = 60
 const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.7, */*;q=0.5'
+/** What one fetch of one feed brought. */
+type Fetched = { added: number; failed: boolean }
+
 const GUESSES = ['/feed', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml']
 
 /** Runs jobs a few at a time. A job that fails is reported and the rest carry on. */
@@ -173,8 +177,8 @@ export function createFeedService(options: FeedServiceOptions) {
   const jobFailed = (error: unknown) => log(`Background job failed: ${reason(error)}`)
   const thumbs = createQueue(3, jobFailed)
   const fetches = createQueue(4, jobFailed)
-  /** Feeds with a fetch waiting or under way. */
-  const fetching = new Set<number>()
+  /** Feeds with a fetch waiting or under way, and what each fetch will have brought. */
+  const fetching = new Map<number, Promise<Fetched>>()
 
   function storeItems(feedId: number, parsed: ParsedFeed): number {
     const at = now()
@@ -289,7 +293,8 @@ export function createFeedService(options: FeedServiceOptions) {
     throw new FeedProblem('No feed found at that address.')
   }
 
-  async function refresh(row: FeedRow): Promise<void> {
+  async function refresh(row: FeedRow): Promise<Fetched> {
+    const fetched: Fetched = { added: 0, failed: true }
     try {
       const conditional: Record<string, string> = {}
       if (row.etag) conditional['if-none-match'] = row.etag
@@ -298,6 +303,7 @@ export function createFeedService(options: FeedServiceOptions) {
       const res = await fetchFeed(row.url, row.lan !== 0, conditional)
       if (res.status === 304) {
         recordFetch(db, row.id, { at: now(), error: null })
+        fetched.failed = false
       } else if (res.status !== 200) {
         recordFetch(db, row.id, { at: now(), error: `the site answered with error ${res.status}` })
       } else {
@@ -316,6 +322,8 @@ export function createFeedService(options: FeedServiceOptions) {
             siteUrl: parsed.siteUrl,
           })
           if (added > 0) log(`${row.custom_title ?? row.title}: ${added} new`)
+          fetched.added = added
+          fetched.failed = false
         }
       }
     } catch (error) {
@@ -324,13 +332,25 @@ export function createFeedService(options: FeedServiceOptions) {
       fetching.delete(row.id)
       announceSoon()
     }
+    return fetched
   }
 
   function refreshWhere(due: (row: FeedRow) => boolean): number {
     const rows = feedRows(db).filter((row) => due(row) && !fetching.has(row.id))
     for (const row of rows) {
-      fetching.add(row.id)
-      fetches.add(() => refresh(row))
+      fetching.set(
+        row.id,
+        new Promise<Fetched>((resolve) => {
+          fetches.add(async () => {
+            try {
+              resolve(await refresh(row))
+            } finally {
+              // Whoever waits for this fetch gets an answer even if it broke in a way refresh() does not expect.
+              resolve({ added: 0, failed: true })
+            }
+          })
+        }),
+      )
     }
     return rows.length
   }
@@ -392,6 +412,30 @@ export function createFeedService(options: FeedServiceOptions) {
 
     /** Fetches every feed now, whatever its schedule says. Returns how many were queued. */
     refreshAll: (): number => refreshWhere(() => true),
+
+    /**
+     * Fetches every feed now and waits for the answers, so the person who asked can be told what came of it.
+     * A feed that has not answered within `patienceMs` is counted as pending and carries on in the background.
+     */
+    async refreshAllAndWait(patienceMs = 25_000): Promise<FeedCheck> {
+      refreshWhere(() => true)
+      const under = [...fetching.values()]
+      const done: Fetched[] = []
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.all(under.map((fetch) => fetch.then((fetched) => done.push(fetched)))),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, patienceMs)
+        }),
+      ])
+      clearTimeout(timer)
+      return {
+        checked: under.length,
+        added: done.reduce((sum, fetched) => sum + fetched.added, 0),
+        failed: done.filter((fetched) => fetched.failed).length,
+        pending: under.length - done.length,
+      }
+    },
 
     listFeeds: (): Feed[] => listFeeds(db),
     rev: (): number => articleRev(db),

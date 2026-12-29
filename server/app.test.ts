@@ -177,3 +177,10 @@ test('another website cannot change anything: cross-site requests and plain form
   assert.equal((await sync(0)).body.records.length, 1)
   assert.equal((await app.request('/api/status', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 200, 'reading is not affected')
 })
+
+test('feeds can be checked on request, with or without waiting for the answer', async (t) => {
+  const { app } = setup(t)
+  const post = (path: string) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' } })
+  assert.deepEqual(await (await post('/api/feeds/refresh')).json(), { queued: 0 })
+  assert.deepEqual(await (await post('/api/feeds/refresh?wait=1')).json(), { checked: 0, added: 0, failed: 0, pending: 0 })
+})

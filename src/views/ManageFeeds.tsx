@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { FeedInfo } from '../../shared/protocol.ts'
-import { addFeed, importOpml, refreshFeeds, removeFeed, renameFeed, useArticles, useFeeds, type Outcome } from '../feeds/store.ts'
+import { checkSummary } from '../feeds/check.ts'
+import { addFeed, checkFeedsNow, importOpml, removeFeed, renameFeed, useArticles, useFeeds, type Outcome } from '../feeds/store.ts'
 import { formatSince } from '../format.ts'
 import { useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
@@ -131,7 +132,7 @@ export function ManageFeeds() {
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => void run('Asking the server…', refreshFeeds, ({ queued }) => `Checking ${plural(queued, 'feed')} for new articles now.`)}
+                onClick={() => void run('Checking your feeds…', checkFeedsNow, (check) => checkSummary(check).long)}
               >
                 check for new articles now
               </button>

@@ -923,6 +923,68 @@ main.view-feeds {
   font-size: var(--small);
 }
 
+.scope-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Checks every feed now. For a few seconds afterwards its word says what was found. */
+.scope .refresh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+  color: var(--dim);
+}
+
+.scope .refresh.ok {
+  color: var(--accent);
+}
+
+.scope .refresh.warn {
+  color: var(--warn);
+}
+
+/* While the feeds are being read the button stays at full strength and its arrows turn. */
+.scope .refresh[aria-busy='true'] {
+  opacity: 1;
+}
+
+/* A phone has no room for all three. At rest the button is its arrows alone; while it has something to say, the count gives way. */
+@media (max-width: 479px) {
+  .scope-end:not(.telling) .refresh {
+    justify-content: flex-end;
+    min-width: 44px;
+  }
+
+  .scope-end:not(.telling) .refresh span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .scope-end.telling .count {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .refresh[aria-busy='true'] .icon {
+    animation: turn 1.2s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .picker {
   border-bottom: 1px solid var(--rule);
 }

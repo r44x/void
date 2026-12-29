@@ -11,7 +11,7 @@ import type { Net } from './net.ts'
 
 export const testInfo = { version: '9.9.9', startedAt: '2026-01-01T00:00:00.000Z', boots: 3 }
 
-type Page = Response | (() => Response) | ((init: RequestInit) => Response)
+type Page = Response | ((init: RequestInit) => Response | Promise<Response>)
 
 /** A pretend internet: the given addresses answer, everything else is unreachable. */
 export function fakeNet(pages: Record<string, Page> = {}, addresses: Record<string, string> = {}) {
