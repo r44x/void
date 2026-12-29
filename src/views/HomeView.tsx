@@ -7,7 +7,7 @@ import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo, Tick } from './parts.tsx'
+import { AddTodo, Tick, TodoText } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
 /** More than a window shows at once: the column scrolls. */
@@ -132,11 +132,19 @@ function Todos() {
       <ul className="todo-list home-scroll" ref={listRef}>
         {todos.map((todo) => (
           <li key={todo.id}>
-            <button type="button" role="checkbox" aria-checked={todo.done} className="todo-tick" onClick={() => setTodoDone(todo.id, !todo.done)}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={todo.done}
+              className={todo.note ? 'todo-tick tall' : 'todo-tick'}
+              onClick={() => setTodoDone(todo.id, !todo.done)}
+            >
               <span className="mark dim">
                 <Tick done={todo.done} />
               </span>
-              <span className={todo.done ? 'todo-label done' : 'todo-label'}>{todo.text}</span>
+              <span className={todo.done ? 'todo-label done' : 'todo-label'}>
+                <TodoText todo={todo} lines={2} />
+              </span>
             </button>
           </li>
         ))}

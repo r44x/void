@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
 import { useMediaQuery } from '../hooks.ts'
 import { Link, navigate, useQuery } from '../router.tsx'
 import {
@@ -31,6 +31,7 @@ import {
   pinList,
   renameList,
   setTodoDone,
+  setTodoNote,
   setTodoText,
   useLists,
   useMainListId,
@@ -39,7 +40,8 @@ import {
   type Todo,
 } from '../todos.ts'
 import { Icon } from '../icons.tsx'
-import { AddTodo, InlineEdit, Steady, Tick } from './parts.tsx'
+import { MAX_TEXT } from '../../shared/schema.ts'
+import { AddTodo, InlineEdit, Steady, Tick, TodoText } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -292,12 +294,14 @@ function SortableTodos({ listId, todos, listRef }: { listId: string; todos: Todo
 
 function TodoRow({ todo }: { todo: Todo }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: todo.id })
-  const [editing, setEditing] = useState(false)
+  // Which of the task's two fields the caret starts in, or null while the task is only shown.
+  const [editing, setEditing] = useState<'text' | 'note' | null>(null)
+  const tall = editing !== null || todo.note !== ''
 
   return (
     <li
       ref={setNodeRef}
-      className={isDragging ? 'todo-row dragging' : 'todo-row'}
+      className={`todo-row${isDragging ? ' dragging' : ''}${tall ? ' tall' : ''}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       <button
@@ -312,28 +316,86 @@ function TodoRow({ todo }: { todo: Todo }) {
       </button>
       {editing ? (
         <>
-          <InlineEdit
-            initial={todo.text}
-            label="Task text"
-            onCommit={(text) => {
-              setTodoText(todo.id, text)
-              setEditing(false)
-            }}
-            onCancel={() => setEditing(false)}
-          />
+          <TodoEditor todo={todo} start={editing} onClose={() => setEditing(null)} />
           {/* Kept from stealing focus, so pressing it does not first save the edit. */}
           <button type="button" className="del warn" onMouseDown={(event) => event.preventDefault()} onClick={() => deleteTodo(todo.id)}>
             delete
           </button>
         </>
       ) : (
-        <button type="button" className={todo.done ? 'todo-label done' : 'todo-label'} aria-label={`Edit: ${todo.text}`} onClick={() => setEditing(true)}>
-          {todo.text}
+        <button
+          type="button"
+          className={todo.done ? 'todo-label done' : 'todo-label'}
+          aria-label={todo.note ? `Edit: ${todo.text}. Note: ${todo.note}` : `Edit: ${todo.text}`}
+          // A press on the note starts in the note.
+          onClick={(event) => setEditing((event.target as HTMLElement).closest('.todo-note') ? 'note' : 'text')}
+        >
+          <TodoText todo={todo} lines={3} />
         </button>
       )}
       <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${todo.text}`}>
         ::
       </button>
     </li>
+  )
+}
+
+/**
+ * A task's text and its note, edited together. Both are saved once focus leaves the pair, or on
+ * Enter in the text (Ctrl+Enter in the note, where Enter starts a new line). Escape saves nothing.
+ */
+function TodoEditor({ todo, start, onClose }: { todo: Todo; start: 'text' | 'note'; onClose: () => void }) {
+  const [text, setText] = useState(todo.text)
+  const [note, setNote] = useState(todo.note)
+  const box = useRef<HTMLDivElement>(null)
+  const noteField = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (start !== 'note') return
+    const field = noteField.current
+    field?.focus()
+    field?.setSelectionRange(field.value.length, field.value.length)
+  }, [start])
+
+  const save = () => {
+    const cleanText = text.trim()
+    const cleanNote = note.trim()
+    // A task cannot lose its text: an emptied one keeps what it had.
+    if (cleanText && cleanText !== todo.text) setTodoText(todo.id, cleanText)
+    if (cleanNote !== todo.note) setTodoNote(todo.id, cleanNote)
+    onClose()
+  }
+  const onBlur = (event: FocusEvent) => {
+    if (!box.current?.contains(event.relatedTarget)) save()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') onClose()
+    else if (event.key === 'Enter' && (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey)) save()
+  }
+
+  return (
+    <div className="todo-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
+      <input
+        className="edit"
+        aria-label="Task text"
+        value={text}
+        maxLength={MAX_TEXT}
+        autoFocus={start === 'text'}
+        enterKeyHint="done"
+        autoComplete="off"
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setText(event.currentTarget.value)}
+      />
+      <textarea
+        ref={noteField}
+        className="edit note-edit"
+        aria-label="Note"
+        placeholder="add a note"
+        rows={2}
+        value={note}
+        maxLength={MAX_TEXT}
+        onChange={(event) => setNote(event.currentTarget.value)}
+      />
+    </div>
   )
 }

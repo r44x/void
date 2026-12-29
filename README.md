@@ -85,6 +85,10 @@ An article not read yet has a small accent square before its title, but only und
 
 From 768px the top bar and the pages share one frame, 1400px at most, centred in a wider window (`.app` in `src/styles.css`). A page may be narrower than the frame (lists and weather 960px, settings 640px) and then starts at its left edge.
 
+## Task notes
+
+A task can carry a note, as in Google Tasks: free text shown smaller and dimmer under the task, cut short after three lines on the lists page and two on Home. Pressing a task opens its text and its note together (pressing the note starts in the note); both are saved when focus leaves the pair, on Enter in the text, or on Ctrl+Enter in the note, and Escape saves nothing. The note is a field of its own on the `todos` record, so a note written on one device and a rename or a tick made on another both survive. Emptying the note removes it.
+
 ## App shortcuts
 
 A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/todos?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.

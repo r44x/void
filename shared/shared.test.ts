@@ -98,3 +98,17 @@ test('parseOp: accepts good writes and refuses bad ones', () => {
   assert.equal(typeof parseOp({ ...good, fields: { text: 'x'.repeat(2001) } }), 'string')
   assert.equal(typeof parseOp({ collection: 'todos', id: 'a', ts: stamp(1) }), 'string')
 })
+
+test('a task\'s note is a field of its own: changing it leaves an edit to the text elsewhere alone', () => {
+  const note = { collection: 'todos', id: 't1', ts: stamp(2, 'phone'), fields: { note: 'aisle 4\nthe blue carton' } }
+  assert.deepEqual(parseOp(note), note)
+  assert.equal(typeof parseOp({ ...note, fields: { note: 7 } }), 'string')
+  assert.equal(typeof parseOp({ ...note, fields: { note: 'x'.repeat(2001) } }), 'string')
+
+  const made = applyOp(base(), { collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'milk', done: false } }).record
+  const renamed = applyOp(made, { collection: 'todos', id: 't1', ts: stamp(3, 'desk'), fields: { text: 'oat milk' } }).record
+  const both = applyOp(renamed, note).record
+  assert.deepEqual(both.data, { text: 'oat milk', done: false, note: 'aisle 4\nthe blue carton' })
+  const cleared = applyOp(both, { collection: 'todos', id: 't1', ts: stamp(4), fields: { note: '' } }).record
+  assert.equal(cleared.data.note, '')
+})

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
-import { addTodo } from '../todos.ts'
+import { addTodo, type Todo } from '../todos.ts'
 
 /** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
 export function InlineEdit(props: { initial: string; label: string; onCommit: (value: string) => void; onCancel: () => void }) {
@@ -47,6 +47,20 @@ export function Steady({ children, className }: { children: string; className?: 
 /** The box before a task: empty while it is to do, ticked once it is done. */
 export function Tick({ done }: { done: boolean }) {
   return <Icon name={done ? 'checkbox-on' : 'checkbox'} />
+}
+
+/** A task's text with its note under it, the note cut short after a few lines. */
+export function TodoText({ todo, lines }: { todo: Todo; lines: number }) {
+  return (
+    <>
+      <span className="todo-text">{todo.text}</span>
+      {todo.note && (
+        <span className="todo-note" style={{ WebkitLineClamp: lines }}>
+          {todo.note}
+        </span>
+      )}
+    </>
+  )
 }
 
 /** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */

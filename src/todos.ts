@@ -4,7 +4,8 @@ import { getCollection, newId, useCollection, write } from './sync/store.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
 export type List = { id: string; name: string; position: string }
-export type Todo = { id: string; listId: string; text: string; done: boolean; position: string }
+/** `note` is the free text kept under a task, empty when it has none. */
+export type Todo = { id: string; listId: string; text: string; note: string; done: boolean; position: string }
 
 const PINNED = 'pinnedList'
 
@@ -25,7 +26,8 @@ function toTodos(records: SyncRecord[]): Todo[] {
   const todos: Todo[] = []
   for (const { id, data } of records) {
     if (typeof data.listId === 'string' && typeof data.text === 'string' && typeof data.position === 'string') {
-      todos.push({ id, listId: data.listId, text: data.text, done: data.done === true, position: data.position })
+      const note = typeof data.note === 'string' ? data.note : ''
+      todos.push({ id, listId: data.listId, text: data.text, note, done: data.done === true, position: data.position })
     }
   }
   return todos.sort(byPosition)
@@ -108,6 +110,11 @@ export function setTodoDone(id: string, done: boolean): void {
 
 export function setTodoText(id: string, text: string): void {
   write('todos', id, { fields: { text } })
+}
+
+/** An empty note takes the note away. */
+export function setTodoNote(id: string, note: string): void {
+  write('todos', id, { fields: { note } })
 }
 
 export function deleteTodo(id: string): void {

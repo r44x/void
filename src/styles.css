@@ -476,7 +476,8 @@ section h2 > :where(:not(:first-child)) {
 /* ---- shared controls ---- */
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -490,7 +491,8 @@ button {
   cursor: pointer;
 }
 
-input {
+input,
+textarea {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -500,17 +502,24 @@ input {
   background: none;
 }
 
+textarea {
+  display: block;
+  resize: none;
+}
+
 ::selection {
   background: var(--accent);
   color: var(--bg);
 }
 
 /* A text field shows focus with its caret and a lit marker, not a box around it. */
-input {
+input,
+textarea {
   caret-color: var(--accent);
 }
 
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
   outline: 0;
 }
 
@@ -519,7 +528,8 @@ input:focus-visible {
   color: var(--accent);
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--dim);
   opacity: 1;
 }
@@ -605,7 +615,65 @@ button.mark {
 
 .todo-label.done {
   color: var(--dim);
+}
+
+.todo-label.done .todo-text {
   text-decoration: line-through;
+}
+
+.todo-text {
+  display: block;
+}
+
+/* A task's note: smaller and dimmer under its text, cut short after a few lines (set per view). */
+.todo-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: var(--small-line);
+  white-space: pre-line;
+}
+
+/* A task with a note, or one being edited, is taller than a row: its box and handle stay by the first line. */
+.todo-row.tall,
+.todo-tick.tall {
+  align-items: flex-start;
+}
+
+.todo-tick.tall > .mark {
+  min-height: var(--row);
+}
+
+.todo-edit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Only the field with the caret is underlined in the accent. */
+.todo-row .todo-edit .edit {
+  flex: none;
+  min-height: var(--row);
+  border-bottom-color: var(--rule);
+}
+
+.todo-row .todo-edit .edit:focus {
+  border-bottom-color: var(--accent);
+}
+
+.todo-row .todo-edit .note-edit {
+  min-height: calc(var(--small-line) * 2 + 17px);
+  max-height: 40vh;
+  padding: 8px 0;
+  color: var(--text);
+  font-size: var(--small);
+  line-height: var(--small-line);
+  /* Grows with what is typed, where the browser can; elsewhere it scrolls. */
+  field-sizing: content;
 }
 
 .todo-row .edit,
