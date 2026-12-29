@@ -254,7 +254,9 @@ function Stream({ saved }: { saved: boolean }) {
       {openId !== null && (
         <article className="reader" ref={readerRef}>
           {open ? (
+            // A new article is a new reader: nothing of the one before, pictures least of all, is carried over.
             <Reader
+              key={open.id}
               article={open}
               feedTitle={feedTitles.get(open.feedId) ?? ''}
               mark={openMark}
@@ -433,9 +435,9 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
           {read ? 'mark unread' : 'mark read'}
         </button>
       </div>
-      {article.lead && <img key={article.id} className="lead" src={article.lead} alt="" decoding="async" />}
+      {article.lead && <img className="lead" src={article.lead} alt="" decoding="async" />}
       {html === undefined ? null : html ? (
-        <div key={article.id} className="article-body" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="article-body" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <p className="dim article-note">
           {html === null ? 'The text of this article is not on this device.' : 'This feed carries only the headline.'}

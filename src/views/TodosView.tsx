@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useMediaQuery } from '../hooks.ts'
 import { Link, navigate } from '../router.tsx'
 import {
@@ -178,6 +178,15 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const doneCount = todos.filter((todo) => todo.done).length
 
+  // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
+  const listRef = useRef<HTMLUListElement>(null)
+  const added = useRef<string | null>(null)
+  useEffect(() => {
+    if (!added.current || !todos.some((todo) => todo.id === added.current)) return
+    added.current = null
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
+  }, [todos])
+
   return (
     <section className="list-panel">
       <h2>
@@ -198,8 +207,8 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
       </h2>
 
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
-      <SortableTodos listId={list.id} todos={todos} />
-      <AddTodo listId={list.id} />
+      <SortableTodos listId={list.id} todos={todos} listRef={listRef} />
+      <AddTodo listId={list.id} onAdded={(id) => (added.current = id)} />
 
       <div className="list-actions">
         {doneCount > 0 && (
@@ -252,7 +261,7 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
   )
 }
 
-function SortableTodos({ listId, todos }: { listId: string; todos: Todo[] }) {
+function SortableTodos({ listId, todos, listRef }: { listId: string; todos: Todo[]; listRef: RefObject<HTMLUListElement | null> }) {
   const sensors = useSensors(
     // A few pixels of travel before a drag starts, so a tap on the handle is not a drag.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -266,7 +275,7 @@ function SortableTodos({ listId, todos }: { listId: string; todos: Todo[] }) {
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onDragEnd}>
       <SortableContext items={todos.map((todo) => todo.id)} strategy={verticalListSortingStrategy}>
-        <ul className="todo-list">
+        <ul className="todo-list" ref={listRef}>
           {todos.map((todo) => (
             <TodoRow key={todo.id} todo={todo} />
           ))}

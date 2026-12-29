@@ -67,7 +67,7 @@ function AsOf({ forecast, now }: { forecast: Forecast; now: number }) {
  * The picture for a sky. A sky we have no picture for leaves its place empty, so columns stay in line.
  * It is given a label only where no words beside it already name the sky.
  */
-function Sky({ code, night = false, size = 24, label }: { code: number; night?: boolean; size?: number; label?: string }) {
+function Sky({ code, night = false, size = 18, label }: { code: number; night?: boolean; size?: number; label?: string }) {
   const name = skyIcon(code, night)
   if (!name) return <span className="icon" style={{ width: size, height: size }} />
   return <Icon name={name} size={size} label={label} />
@@ -81,7 +81,7 @@ function Now({ forecast }: { forecast: Forecast }) {
   const { current } = forecast
   return (
     <div className="now">
-      <Sky code={current.code} night={isNight(forecast, current.at)} size={48} />
+      <Sky code={current.code} night={isNight(forecast, current.at)} size={36} />
       <p className="now-temp">{degrees(current.temperature)}</p>
       <div>
         <p>{sky(current.code)}</p>

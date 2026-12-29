@@ -57,7 +57,7 @@ Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by eac
 
 ## Icons
 
-The icons are [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerrit Halfmann (MIT), taken as packaged by [icons-d2](https://icons.d2studio.dev/) and kept in `src/icons.tsx`, so there is no icon package to install. The set has no rain icon, so that one is drawn here in the same style. They are drawn in 2-unit squares on a 24-unit grid: use them at 24px or 48px to keep them sharp. The licence notice ships with the app as `/third-party-notices.txt`.
+The icons are [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerrit Halfmann (MIT), taken as packaged by [icons-d2](https://icons.d2studio.dev/) and kept in `src/icons.tsx`, so there is no icon package to install. The set has no rain icon, so that one is drawn here in the same style. They are drawn in 2-unit squares on a 24-unit grid: they are shown at 18px beside text and 36px alone, and any multiple of 12px puts every square on whole pixels. The licence notice ships with the app as `/third-party-notices.txt`.
 
 ## Settings
 

@@ -305,7 +305,7 @@ a {
 .tabs .tab-count {
   position: absolute;
   top: 6px;
-  left: calc(50% + 8px);
+  left: calc(50% + 5px);
   font-size: 11px;
   line-height: 15px;
 }
@@ -546,11 +546,12 @@ a.action {
   align-items: center;
 }
 
+/* The box is 18px wide; the button around it reaches into the margin to be wide enough for a finger. */
 button.mark {
   min-width: 44px;
   min-height: var(--row);
-  margin-left: -8px;
-  padding-left: 8px;
+  margin-left: -14px;
+  padding-left: 14px;
   text-align: left;
 }
 
@@ -612,7 +613,7 @@ h2 .edit {
 }
 
 .add .mark {
-  min-width: 24px;
+  min-width: 18px;
 }
 
 .del,
@@ -799,6 +800,53 @@ main.view-todos {
   .list-panel {
     flex: 1;
     min-width: 0;
+  }
+
+  /* The screen fills the window below the top bar and never scrolls. The list names stay where they are, and so
+     do a list's heading, its "add" line and its actions: only the tasks between them move. */
+  .app.on-todos {
+    padding-bottom: 0;
+  }
+
+  .todos {
+    height: calc(100dvh - 80px);
+  }
+
+  .lists {
+    min-height: 0;
+    padding-bottom: 16px;
+    overflow: hidden auto;
+    scrollbar-width: auto;
+  }
+
+  .list-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 16px;
+  }
+
+  .list-panel > * {
+    flex: none;
+  }
+
+  .list-panel > .todo-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin: 0 -12px;
+    padding: 0 6px 0 12px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  /* A scrolling column clips what it paints, so rings and outlines are drawn inside the rows. */
+  .lists :focus-visible,
+  .list-panel > .todo-list :focus-visible {
+    outline-offset: -2px;
+  }
+
+  .list-tab.dragging {
+    outline-offset: -1px;
   }
 }
 
@@ -1254,10 +1302,13 @@ main.view-feeds {
     margin: 0 -12px;
   }
 
+  /* As wide as the rows, which reach into the margin, so nothing shows beside it as they pass under. */
   .stream-head {
     position: sticky;
     top: 0;
     z-index: 1;
+    margin: 0 -12px;
+    padding: 0 12px;
     background: var(--bg);
   }
 
@@ -1366,6 +1417,8 @@ main.view-feeds {
 /* ---- scrollbars of inner panes: a thin line, no arrows ---- */
 
 .home-scroll::-webkit-scrollbar,
+.list-panel > .todo-list::-webkit-scrollbar,
+.lists::-webkit-scrollbar,
 .home > .weather::-webkit-scrollbar,
 .stream::-webkit-scrollbar,
 .reader::-webkit-scrollbar,
@@ -1377,6 +1430,8 @@ main.view-feeds {
 }
 
 .home-scroll::-webkit-scrollbar-thumb,
+.list-panel > .todo-list::-webkit-scrollbar-thumb,
+.lists::-webkit-scrollbar-thumb,
 .home > .weather::-webkit-scrollbar-thumb,
 .stream::-webkit-scrollbar-thumb,
 .reader::-webkit-scrollbar-thumb,
@@ -1388,6 +1443,7 @@ main.view-feeds {
 
 @supports not selector(::-webkit-scrollbar) {
   .home-scroll,
+  .list-panel > .todo-list,
   .home > .weather,
   .stream,
   .reader,
@@ -1396,6 +1452,14 @@ main.view-feeds {
   .article-body table {
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
+  }
+
+  /* The list names scroll as a column only from this width; below it they are a row with no bar. */
+  @media (min-width: 768px) {
+    .lists {
+      scrollbar-width: thin;
+      scrollbar-color: var(--rule) transparent;
+    }
   }
 }
 

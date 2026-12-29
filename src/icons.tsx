@@ -1,5 +1,6 @@
 /**
- * Pixel icons, drawn in 2-unit squares on a 24-unit grid, so they are sharpest at 24px and 48px.
+ * Pixel icons, drawn in 2-unit squares on a 24-unit grid: twelve squares across. They are shown at 18px
+ * beside text and 36px where one stands alone; 36px puts every square on whole pixels.
  *
  * The shapes are Pixelarticons by Gerrit Halfmann (MIT licence), taken as packaged by icons-d2
  * (https://icons.d2studio.dev). The notice that goes with them is in public/third-party-notices.txt.
@@ -42,14 +43,14 @@ export type IconName = keyof typeof PATHS
 
 type IconProps = {
   name: IconName
-  /** In CSS pixels. 24 and 48 keep every square of the drawing on whole pixels. */
+  /** In CSS pixels. Multiples of 12 keep every square of the drawing on whole pixels. */
   size?: number
   /** Said aloud in place of the picture. Left out where words beside the icon already say it. */
   label?: string
   className?: string
 }
 
-export function Icon({ name, size = 24, label, className }: IconProps) {
+export function Icon({ name, size = 18, label, className }: IconProps) {
   const drawn: string | string[] = PATHS[name]
   return (
     <svg
