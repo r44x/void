@@ -343,7 +343,7 @@ section h2 > :where(:not(:first-child)) {
 .badge {
   display: inline-block;
   min-width: 20px;
-  padding: 0 5px;
+  padding: 0 4px;
   background: var(--raised);
   color: var(--text);
   font-size: var(--small);
@@ -366,7 +366,7 @@ section h2 > :where(:not(:first-child)) {
 /* A tag is outlined: a quiet label, such as where an article is from. */
 .tag {
   display: inline-block;
-  padding: 0 5px;
+  padding: 0 4px;
   border: 1px solid var(--edge);
   color: var(--dim);
   font-size: var(--small);
@@ -420,7 +420,10 @@ section h2 > :where(:not(:first-child)) {
 }
 
 @media (min-width: 768px) {
+  /* The top bar is as wide as the widest page and no wider, and on a very wide window the two sit in the middle together. */
   .app {
+    max-width: 1464px;
+    margin: 0 auto;
     padding: 0 32px 32px;
   }
 
@@ -512,7 +515,7 @@ input:focus-visible {
 }
 
 .add:focus-within .mark,
-.new-list input:focus::placeholder {
+.new-list:focus-within .mark {
   color: var(--accent);
 }
 
@@ -734,6 +737,8 @@ main.view-todos {
 .new-list {
   flex: none;
   display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .new-list input {
@@ -943,25 +948,26 @@ main.view-feeds {
   gap: 16px;
 }
 
-/* Checks every feed now. For a few seconds afterwards its word says what was found. */
-.scope .refresh {
+/* Fetches now: every feed, or the forecast. The feeds one says for a few seconds afterwards what was found. */
+button.refresh {
   display: flex;
   align-items: center;
   gap: 6px;
   overflow: visible;
   color: var(--dim);
+  font-weight: 400;
 }
 
-.scope .refresh.ok {
+button.refresh.ok {
   color: var(--accent);
 }
 
-.scope .refresh.warn {
+button.refresh.warn {
   color: var(--warn);
 }
 
-/* While the feeds are being read the button stays at full strength and its arrows turn. */
-.scope .refresh[aria-busy='true'] {
+/* While it fetches the button stays at full strength and its arrows turn. */
+button.refresh[aria-busy='true'] {
   opacity: 1;
 }
 
@@ -1066,6 +1072,11 @@ main.view-feeds {
   background: var(--accent);
 }
 
+/* Under "unread" every article is unread, so the dot would say nothing. */
+.all-unread .a-row .row-text::before {
+  display: none;
+}
+
 /* Where an article is from. */
 .src {
   max-width: 70%;
@@ -1159,6 +1170,13 @@ main.view-feeds {
   margin-top: 12px;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
+}
+
+/* On a phone the three sit a little closer, so they stay on one line. */
+@media (max-width: 479px) {
+  .reader-actions {
+    column-gap: 12px;
+  }
 }
 
 .reader-actions > * {
@@ -1798,7 +1816,7 @@ main.view-weather {
 .hour-grid .badge {
   display: inline-block;
   min-width: 0;
-  padding: 0 3px;
+  padding: 0 4px;
 }
 
 .hour-grid .w-when,
@@ -1881,17 +1899,21 @@ main.view-weather {
 }
 
 .w-extra {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
-.w-extra button {
+/* When the forecast is from, and the button that fetches a newer one. */
+.w-asof {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* A full-height target that does not make the heading any taller. */
+.w-asof .refresh {
   min-height: var(--row);
-  color: var(--text);
+  margin: -14px 0;
 }
 
 .place-row,

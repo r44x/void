@@ -105,7 +105,7 @@ function Days({ forecast, now, full = false }: { forecast: Forecast; now: number
         const wetOnHome = !full && percentOf(day.rainChance) >= WET
         return (
           <li key={day.at}>
-            <span className="w-when dim">{i === 0 && full ? 'Today' : placeWeekday(forecast.timezone, day.at + 12 * HOUR)}</span>
+            <span className="w-when dim">{i === 0 ? 'Today' : placeWeekday(forecast.timezone, day.at + 12 * HOUR)}</span>
             <Sky code={day.code} />
             {wetOnHome ? (
               <span className="w-sky">
@@ -232,7 +232,15 @@ export function WeatherView() {
         <section className="weather w-main">
           <h2>
             <span>{place.name}</span>
-            {forecast && <AsOf forecast={forecast} now={now} />}
+            {forecast && (
+              <span className="w-asof">
+                <AsOf forecast={forecast} now={now} />
+                <button type="button" className="refresh" aria-busy={state.loading} disabled={state.loading} title="Fetch the newest forecast now" onClick={() => void refreshForecast(place, true)}>
+                  <Icon name="refresh" />
+                  {state.loading ? 'refreshing…' : 'refresh'}
+                </button>
+              </span>
+            )}
           </h2>
           <PlaceTabs places={places} chosen={place} onChoose={choose} />
           {!forecast ? (
@@ -241,17 +249,12 @@ export function WeatherView() {
             <>
               <Now forecast={forecast} />
               <p className="dim w-extra">
-                <span>
-                  {[
-                    forecast.current.humidity !== null && `humidity ${Math.round(forecast.current.humidity)}%`,
-                    today?.sunrise && today.sunset && `sun ${placeTime(forecast.timezone, today.sunrise)} to ${placeTime(forecast.timezone, today.sunset)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <button type="button" disabled={state.loading} onClick={() => void refreshForecast(place, true)}>
-                  {state.loading ? 'refreshing…' : 'refresh'}
-                </button>
+                {[
+                  forecast.current.humidity !== null && `humidity ${Math.round(forecast.current.humidity)}%`,
+                  today?.sunrise && today.sunset && `sun ${placeTime(forecast.timezone, today.sunrise)} to ${placeTime(forecast.timezone, today.sunset)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
               {state.failed && <p className="warn w-failed">The newest forecast could not be fetched, so this is the last one.</p>}
             </>

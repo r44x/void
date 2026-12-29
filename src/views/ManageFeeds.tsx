@@ -5,6 +5,7 @@ import { addFeed, checkFeedsNow, importOpml, removeFeed, renameFeed, useArticles
 import { formatSince } from '../format.ts'
 import { useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
+import { Icon } from '../icons.tsx'
 import { InlineEdit } from './parts.tsx'
 
 type Note = { kind: 'ok' | 'warn'; text: string }
@@ -83,9 +84,7 @@ export function ManageFeeds() {
           <Link to="/feeds">‹ back to articles</Link>
         </h2>
         <form className="add" onSubmit={submit}>
-          <span className="mark dim" aria-hidden="true">
-            {' + '}
-          </span>
+          <Icon name="plus" className="mark dim" />
           <input
             aria-label="Address of a feed or website"
             placeholder="address of a feed or a website"

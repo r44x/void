@@ -77,6 +77,12 @@ A label that turns bold when it is the one chosen (a tab, a list name, "unread /
 
 Two small shapes mark what should be seen first. A badge (`.badge`) is filled: a count on a tab, a likely chance of rain, sync trouble. Add `.hot` for the accent colour and `.bad` for trouble. A tag (`.tag`) is outlined and quiet: where an article is from, or which list is on Home. Rain is marked from a 40% chance up and takes the accent from 70% (`WET` and `VERY_WET` in `src/views/WeatherView.tsx`); below that it is small print, and at 0% nothing.
 
+An article not read yet has a small accent square before its title, but only under "all" and "saved": under "unread" every row would have one, so none is drawn.
+
+## Width
+
+From 768px the top bar and the pages share one frame, 1400px at most, centred in a wider window (`.app` in `src/styles.css`). A page may be narrower than the frame (lists and weather 960px, settings 640px) and then starts at its left edge.
+
 ## Backups
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.

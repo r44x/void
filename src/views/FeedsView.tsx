@@ -218,7 +218,7 @@ function Stream({ saved }: { saved: boolean }) {
 
   return (
     <div className={`feeds${openId ? ' reading' : ''}`}>
-      <section className="stream" ref={streamRef} aria-label="Articles">
+      <section className={mode === 'unread' ? 'stream all-unread' : 'stream'} ref={streamRef} aria-label="Articles">
         <div className="stream-head">
           <div className="modes" role="group" aria-label="Show">
             {(['unread', 'all', 'saved'] as const).map((choice) => (
@@ -484,7 +484,8 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
             open original
           </a>
         )}
-        <button type="button" className="dim" onClick={() => setRead([article.id], !read)}>
+        <button type="button" onClick={() => setRead([article.id], !read)}>
+          <Icon name={read ? 'unread' : 'read'} />
           {read ? 'mark unread' : 'mark read'}
         </button>
       </div>

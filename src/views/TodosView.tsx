@@ -38,6 +38,7 @@ import {
   type List,
   type Todo,
 } from '../todos.ts'
+import { Icon } from '../icons.tsx'
 import { AddTodo, InlineEdit, Steady, Tick } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
@@ -159,9 +160,10 @@ function NewList() {
   }
   return (
     <form className="new-list" onSubmit={submit}>
+      <Icon name="plus" className="mark dim" />
       <input
         aria-label="New list name"
-        placeholder="+ new list"
+        placeholder="new list"
         value={name}
         maxLength={80}
         enterKeyHint="done"
