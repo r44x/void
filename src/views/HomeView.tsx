@@ -6,7 +6,7 @@ import { formatAge } from '../format.ts'
 import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
-import { pinList, setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
+import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
 import { AddTodo, taskCount } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
@@ -91,7 +91,6 @@ function Todos() {
   const todosByList = useTodosByList()
   const mainId = useMainListId(lists)
   const main = lists.find((list) => list.id === mainId)
-  const openCount = (listId: string) => (todosByList.get(listId) ?? []).filter((todo) => !todo.done).length
 
   if (!main) {
     return (
@@ -113,7 +112,7 @@ function Todos() {
     <section className="home-todos">
       <h2>
         <Link to={`/todos/${main.id}`}>{main.name}</Link>
-        <span>{taskCount(openCount(main.id))}</span>
+        <span>{taskCount(todos.filter((todo) => !todo.done).length)}</span>
       </h2>
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
       <ul className="todo-list">
@@ -129,24 +128,6 @@ function Todos() {
         ))}
       </ul>
       <AddTodo listId={main.id} />
-
-      {/* Every list keeps its place here, so the one to press is always where it was. */}
-      {lists.length > 1 && (
-        <>
-          <h2 className="sub others-head">Lists</h2>
-          <div className="others" role="group" aria-label="List shown on Home">
-            {lists.map((list) => (
-              <button key={list.id} type="button" aria-pressed={list.id === main.id} onClick={() => pinList(list.id)}>
-                <span className="other-name">{list.name}</span>
-                <span className="other-count">
-                  {openCount(list.id)}
-                  <span className="other-open"> {openCount(list.id) === 1 ? 'task' : 'tasks'}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
     </section>
   )
 }

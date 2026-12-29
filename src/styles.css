@@ -1182,50 +1182,6 @@ main.view-weather {
   line-height: 44px;
 }
 
-/* Other lists: a compact grid of counts on a phone, plain rows where there is room. */
-.others-head {
-  display: none;
-}
-
-.others {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 12px;
-  margin-top: 8px;
-  border-top: 1px solid var(--rule);
-}
-
-.others button {
-  display: block;
-  min-width: 0;
-  height: 44px;
-  padding-top: 8px;
-  text-align: left;
-}
-
-.others button[aria-pressed='true'] .other-name {
-  color: var(--accent);
-  font-weight: 500;
-}
-
-.other-name {
-  display: block;
-  overflow: hidden;
-  color: var(--dim);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.other-count {
-  display: block;
-}
-
-.other-open {
-  display: none;
-}
-
 @media (min-width: 768px) {
   .home {
     display: grid;
@@ -1233,41 +1189,6 @@ main.view-weather {
     align-items: start;
     gap: 32px 48px;
     max-width: 960px;
-  }
-
-  .others-head {
-    display: flex;
-    margin-bottom: 0;
-  }
-
-  .others {
-    display: block;
-    margin-top: 0;
-    border-top: 0;
-  }
-
-  .others button {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    width: 100%;
-    padding-top: 0;
-  }
-
-  .other-name {
-    color: inherit;
-    font-size: inherit;
-    line-height: inherit;
-  }
-
-  .other-count {
-    flex: none;
-    color: var(--dim);
-  }
-
-  .other-open {
-    display: inline;
   }
 }
 
