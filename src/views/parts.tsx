@@ -29,6 +29,21 @@ export function InlineEdit(props: { initial: string; label: string; onCommit: (v
   )
 }
 
+/**
+ * A label that turns bold when it is the one chosen. It always takes the room its bold form needs,
+ * so choosing it moves nothing beside it. The second copy is never seen or read out: it only holds the room.
+ */
+export function Steady({ children, className }: { children: string; className?: string }) {
+  return (
+    <span className={className ? `steady ${className}` : 'steady'}>
+      <span>{children}</span>
+      <span className="steady-room" aria-hidden="true">
+        {children}
+      </span>
+    </span>
+  )
+}
+
 /** The box before a task: empty while it is to do, ticked once it is done. */
 export function Tick({ done }: { done: boolean }) {
   return <Icon name={done ? 'checkbox-on' : 'checkbox'} />

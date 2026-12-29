@@ -65,6 +65,10 @@ The look is chosen at `/settings`, reached from the gear icon in the top bar: li
 
 `styles.css` reads the choices from the root element: `data-theme`, `data-text-size` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Text size works through `--size` (interface text), `--small` and `--small-line` (small print) and `--read` (articles): use those rather than pixel sizes, and `em` for a width that holds text. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
 
+## Labels that turn bold
+
+A label that turns bold when it is the one chosen (a tab, a list name, "unread / all / saved", a place, a choice in settings) is written with `<Steady>` from `src/views/parts.tsx`. It holds an unseen bold copy of its text, so the label is as wide chosen as not and nothing beside it moves. Use it for any new label of that kind.
+
 ## Badges and tags
 
 Two small shapes mark what should be seen first. A badge (`.badge`) is filled: a count on a tab, a likely chance of rain, sync trouble. Add `.hot` for the accent colour and `.bad` for trouble. A tag (`.tag`) is outlined and quiet: where an article is from, or which list is on Home. Rain is marked from a 40% chance up and takes the accent from 70% (`WET` and `VERY_WET` in `src/views/WeatherView.tsx`); below that it is small print, and at 0% nothing.

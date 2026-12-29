@@ -38,7 +38,7 @@ import {
   type List,
   type Todo,
 } from '../todos.ts'
-import { AddTodo, InlineEdit, Tick } from './parts.tsx'
+import { AddTodo, InlineEdit, Steady, Tick } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -133,7 +133,7 @@ function ListTab({ list, current, done, total }: { list: List; current: boolean;
     >
       {/* Not draggable in the browser's own sense, which would cut our drag short. */}
       <Link to={`/todos/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
-        <span className="list-name">{list.name}</span>
+        <Steady className="list-name">{list.name}</Steady>
         {/* How far along the list is: "2/6". */}
         {total > 0 && (
           <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>

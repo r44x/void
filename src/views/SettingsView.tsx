@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
 import { Link } from '../router.tsx'
+import { Steady } from './parts.tsx'
 
 const THEME_WORDS = { auto: 'as the device', dark: 'dark', light: 'light' } as const
 
@@ -17,7 +18,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Choice({ chosen, onChoose, children }: { chosen: boolean; onChoose: () => void; children: ReactNode }) {
   return (
     <button type="button" className="choice" aria-pressed={chosen} onClick={onChoose}>
-      {children}
+      {typeof children === 'string' ? <Steady>{children}</Steady> : children}
     </button>
   )
 }
@@ -43,7 +44,7 @@ export function SettingsView() {
             {ACCENTS.map((accent) => (
               <Choice key={accent.id} chosen={appearance.accent === accent.id} onChoose={() => changeAppearance({ accent: accent.id })}>
                 <span className="swatch" style={{ '--sw-dark': accent.dark, '--sw-light': accent.light } as CSSProperties} />
-                {accent.name}
+                <Steady>{accent.name}</Steady>
               </Choice>
             ))}
           </Row>

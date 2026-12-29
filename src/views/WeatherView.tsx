@@ -19,6 +19,7 @@ import {
   type FoundPlace,
 } from '../weather/forecast.ts'
 import { addPlace, refreshForecast, removePlace, searchPlaces, useChosenPlace, useForecast, usePlaces, type ForecastState, type Place } from '../weather/store.ts'
+import { Steady } from './parts.tsx'
 
 const HOUR = 3_600_000
 /** From this chance of rain up, an hour or a day is marked as wet; from the second, as very likely wet. */
@@ -144,7 +145,7 @@ function PlaceTabs({ places, chosen, onChoose }: { places: Place[]; chosen: Plac
     <div className="modes place-tabs" role="group" aria-label="Place">
       {places.map((place) => (
         <button key={place.id} type="button" aria-pressed={place.id === chosen.id} onClick={() => onChoose(place.id)}>
-          {place.name}
+          <Steady>{place.name}</Steady>
         </button>
       ))}
     </div>
@@ -338,7 +339,7 @@ function Places({ places, chosen, onChoose }: { places: Place[]; chosen: Place |
         {places.map((place) => (
           <li key={place.id} className="place-row">
             <button type="button" className="place-name" aria-pressed={place.id === chosen?.id} onClick={() => onChoose(place.id)}>
-              <span>{place.name}</span>
+              <Steady>{place.name}</Steady>
               {place.region && <span className="dim"> · {place.region}</span>}
             </button>
             {removing === place.id ? (

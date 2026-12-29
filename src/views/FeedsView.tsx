@@ -11,6 +11,7 @@ import { Icon } from '../icons.tsx'
 import { Link, navigate, useQuery } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { ManageFeeds } from './ManageFeeds.tsx'
+import { Steady } from './parts.tsx'
 
 type Mode = 'unread' | 'all' | 'saved'
 const SHOWN = ['unread', 'all'] as const
@@ -222,7 +223,7 @@ function Stream({ saved }: { saved: boolean }) {
           <div className="modes" role="group" aria-label="Show">
             {(['unread', 'all', 'saved'] as const).map((choice) => (
               <button key={choice} type="button" aria-pressed={mode === choice} onClick={() => choose(choice)}>
-                {choice}
+                <Steady>{choice}</Steady>
               </button>
             ))}
           </div>
@@ -381,13 +382,13 @@ function FeedPicker(props: {
   return (
     <nav className="picker" aria-label="Feeds">
       <Link to={streamUrl(mode, null)} replace aria-current={feedId === null ? 'true' : undefined} onClick={onPick}>
-        <span>all feeds</span>
+        <Steady>all feeds</Steady>
         <span className="dim">{unreadTotal}</span>
       </Link>
       {feeds.map((feed) => (
         <Link key={feed.id} to={streamUrl(mode, feed.id)} replace aria-current={feed.id === feedId ? 'true' : undefined} onClick={onPick}>
           <span className="picker-name">
-            {feed.title}
+            <Steady>{feed.title}</Steady>
             {feed.error && <span className="warn"> · failing</span>}
           </span>
           <span className="dim">{unreadByFeed.get(feed.id) ?? 0}</span>

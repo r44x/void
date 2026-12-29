@@ -448,6 +448,28 @@ section h2 > :where(:not(:first-child)) {
   }
 }
 
+/* ---- labels that turn bold when chosen ---- */
+
+/* Two copies in the same place: the one that is read, and an unseen bold one that sets the width. */
+.steady {
+  display: inline-grid;
+  min-width: 0;
+}
+
+.steady > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steady-room {
+  visibility: hidden;
+  font-weight: 500;
+  user-select: none;
+}
+
 /* ---- icons ---- */
 
 /* Drawings in the colour of the text around them, part of each at half strength. */
@@ -1003,10 +1025,13 @@ main.view-feeds {
 }
 
 .picker-name {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
+}
+
+.picker-name > .warn {
+  flex: none;
 }
 
 .picker-manage {
@@ -1884,12 +1909,23 @@ main.view-weather {
 
 .place-name {
   flex: 1;
+  display: flex;
+  align-items: center;
   min-width: 0;
   min-height: var(--row);
-  overflow: hidden;
   text-align: left;
+  white-space: pre;
+}
+
+.place-name > .steady {
+  flex: none;
+  max-width: 100%;
+}
+
+.place-name > .dim {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .place-name[aria-pressed='true'] > :first-child {

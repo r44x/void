@@ -12,6 +12,7 @@ import { SettingsView } from './views/SettingsView.tsx'
 import { StatusView } from './views/StatusView.tsx'
 import { TodosView } from './views/TodosView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
+import { Steady } from './views/parts.tsx'
 
 type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status' | 'settings'
 
@@ -61,7 +62,7 @@ export function App() {
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
       <Icon name={icon} />
-      {label}
+      <Steady>{label}</Steady>
       {waiting[id] > 0 && (
         <span className={id === 'feeds' ? 'badge hot tab-count' : 'badge tab-count'} title={id === 'feeds' ? `${waiting[id]} unread` : `${waiting[id]} to do`}>
           {waiting[id] > 999 ? '999+' : waiting[id]}
