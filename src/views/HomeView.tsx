@@ -99,6 +99,7 @@ function Todos() {
   const mainId = useMainListId(lists)
   const main = lists.find((list) => list.id === mainId)
   const todos = main ? (todosByList.get(main.id) ?? []) : []
+  const notes = main?.kind === 'notes'
 
   // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
   const listRef = useRef<HTMLUListElement>(null)
@@ -128,28 +129,40 @@ function Todos() {
       <h2>
         <Link to={`/todos/${main.id}`}>{main.name}</Link>
       </h2>
-      {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
+      {todos.length === 0 && <p className="dim empty">{notes ? 'No notes here yet.' : 'Nothing on this list.'}</p>}
       <ul className="todo-list home-scroll" ref={listRef}>
-        {todos.map((todo) => (
-          <li key={todo.id}>
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={todo.done}
-              className={todo.note ? 'todo-tick tall' : 'todo-tick'}
-              onClick={() => setTodoDone(todo.id, !todo.done)}
-            >
-              <span className="mark dim">
-                <Tick done={todo.done} />
-              </span>
-              <span className={todo.done ? 'todo-label done' : 'todo-label'}>
-                <TodoText todo={todo} lines={2} />
-              </span>
-            </button>
-          </li>
-        ))}
+        {todos.map((todo) =>
+          notes ? (
+            // A note has nothing to tick: pressing it opens the list, where it can be changed.
+            <li key={todo.id}>
+              <Link className={todo.note ? 'todo-tick tall' : 'todo-tick'} to={`/todos/${main.id}`}>
+                <span className="bullet dim" aria-hidden="true" />
+                <span className="todo-label">
+                  <TodoText todo={todo} lines={3} />
+                </span>
+              </Link>
+            </li>
+          ) : (
+            <li key={todo.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={todo.done}
+                className={todo.note ? 'todo-tick tall' : 'todo-tick'}
+                onClick={() => setTodoDone(todo.id, !todo.done)}
+              >
+                <span className="mark dim">
+                  <Tick done={todo.done} />
+                </span>
+                <span className={todo.done ? 'todo-label done' : 'todo-label'}>
+                  <TodoText todo={todo} lines={2} />
+                </span>
+              </button>
+            </li>
+          ),
+        )}
       </ul>
-      <AddTodo listId={main.id} onAdded={(id) => (added.current = id)} />
+      <AddTodo listId={main.id} notes={notes} onAdded={(id) => (added.current = id)} />
     </section>
   )
 }

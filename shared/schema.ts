@@ -5,7 +5,8 @@ type FieldType = 'string' | 'boolean' | 'number'
 
 /** Every collection that syncs, and the fields each record may carry. */
 export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
-  lists: { name: 'string', position: 'string' },
+  /** `kind` is "notes" for a list without checkboxes; a checklist has no such field, or "tasks". */
+  lists: { name: 'string', position: 'string', kind: 'string' },
   /** `note` is free text kept under a task; a task without one has no such field, or an empty one. */
   todos: { listId: 'string', text: 'string', note: 'string', done: 'boolean', position: 'string' },
   /** Small key/value settings; the record id is the key. */

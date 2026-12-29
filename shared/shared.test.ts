@@ -99,6 +99,16 @@ test('parseOp: accepts good writes and refuses bad ones', () => {
   assert.equal(typeof parseOp({ collection: 'todos', id: 'a', ts: stamp(1) }), 'string')
 })
 
+test('a list may say what kind it is, and a list that does not is still accepted', () => {
+  const made = { collection: 'lists', id: 'l1', ts: stamp(1), fields: { name: 'Ideas', position: 'a0' } }
+  const turned = { collection: 'lists', id: 'l1', ts: stamp(2), fields: { kind: 'notes' } }
+  assert.deepEqual(parseOp(made), made)
+  assert.deepEqual(parseOp(turned), turned)
+  assert.equal(typeof parseOp({ ...turned, fields: { kind: true } }), 'string')
+  const list = applyOp(applyOp(emptyRecord('lists', 'l1'), made).record, turned).record
+  assert.deepEqual(list.data, { name: 'Ideas', position: 'a0', kind: 'notes' })
+})
+
 test('a task\'s note is a field of its own: changing it leaves an edit to the text elsewhere alone', () => {
   const note = { collection: 'todos', id: 't1', ts: stamp(2, 'phone'), fields: { note: 'aisle 4\nthe blue carton' } }
   assert.deepEqual(parseOp(note), note)

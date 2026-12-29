@@ -647,6 +647,32 @@ button.mark {
   min-height: var(--row);
 }
 
+/* A notes list has no boxes to tick: a small square holds the box's place, so the text lines up the same. */
+.bullet {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: 18px;
+  min-height: var(--row);
+}
+
+.bullet::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  margin-left: 7px;
+  background: currentColor;
+}
+
+.todo-row > .bullet {
+  margin-right: 12px;
+}
+
+a.todo-tick {
+  color: inherit;
+  text-decoration: none;
+}
+
 .todo-edit {
   flex: 1;
   min-width: 0;

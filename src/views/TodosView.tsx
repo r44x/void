@@ -30,6 +30,7 @@ import {
   moveTodo,
   pinList,
   renameList,
+  setListKind,
   setTodoDone,
   setTodoNote,
   setTodoText,
@@ -125,6 +126,7 @@ function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedI
 }
 
 function ListTab({ list, current, done, total }: { list: List; current: boolean; done: number; total: number }) {
+  const notes = list.kind === 'notes'
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: list.id })
   return (
     <div
@@ -140,12 +142,17 @@ function ListTab({ list, current, done, total }: { list: List; current: boolean;
       {/* Not draggable in the browser's own sense, which would cut our drag short. */}
       <Link to={`/todos/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
         <Steady className="list-name">{list.name}</Steady>
-        {/* How far along the list is: "2/6". */}
-        {total > 0 && (
-          <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>
-            {done}/{total}
-          </span>
-        )}
+        {/* How far along a checklist is ("2/6"), or how many notes there are ("6"). */}
+        {total > 0 &&
+          (notes ? (
+            <span className="count" title={total === 1 ? '1 note' : `${total} notes`}>
+              {total}
+            </span>
+          ) : (
+            <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>
+              {done}/{total}
+            </span>
+          ))}
       </Link>
       <span className="grip dim" aria-hidden="true">
         ::
@@ -183,7 +190,8 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
   const { list, todos, isMain, index, listCount, adding } = props
   const [renaming, setRenaming] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const doneCount = todos.filter((todo) => todo.done).length
+  const notes = list.kind === 'notes'
+  const doneCount = notes ? 0 : todos.filter((todo) => todo.done).length
 
   // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
   const listRef = useRef<HTMLUListElement>(null)
@@ -213,9 +221,9 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
         {isMain && <span className="tag ok">on home</span>}
       </h2>
 
-      {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
-      <SortableTodos listId={list.id} todos={todos} listRef={listRef} />
-      <AddTodo listId={list.id} focus={adding} onAdded={(id) => (added.current = id)} />
+      {todos.length === 0 && <p className="dim empty">{notes ? 'No notes here yet.' : 'Nothing on this list.'}</p>}
+      <SortableTodos listId={list.id} todos={todos} notes={notes} listRef={listRef} />
+      <AddTodo listId={list.id} notes={notes} focus={adding} onAdded={(id) => (added.current = id)} />
 
       <div className="list-actions">
         {doneCount > 0 && (
@@ -225,6 +233,13 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
         )}
         <button type="button" onClick={() => setRenaming(true)}>
           rename
+        </button>
+        <button
+          type="button"
+          title={notes ? 'Give every line a checkbox again' : 'Keep the lines as notes, without checkboxes'}
+          onClick={() => setListKind(list.id, notes ? 'tasks' : 'notes')}
+        >
+          {notes ? 'turn into a checklist' : 'turn into notes'}
         </button>
         {!isMain && (
           <button type="button" onClick={() => pinList(list.id)}>
@@ -268,7 +283,8 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
   )
 }
 
-function SortableTodos({ listId, todos, listRef }: { listId: string; todos: Todo[]; listRef: RefObject<HTMLUListElement | null> }) {
+function SortableTodos(props: { listId: string; todos: Todo[]; notes: boolean; listRef: RefObject<HTMLUListElement | null> }) {
+  const { listId, todos, notes, listRef } = props
   const sensors = useSensors(
     // A few pixels of travel before a drag starts, so a tap on the handle is not a drag.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -284,7 +300,7 @@ function SortableTodos({ listId, todos, listRef }: { listId: string; todos: Todo
       <SortableContext items={todos.map((todo) => todo.id)} strategy={verticalListSortingStrategy}>
         <ul className="todo-list" ref={listRef}>
           {todos.map((todo) => (
-            <TodoRow key={todo.id} todo={todo} />
+            <TodoRow key={todo.id} todo={todo} notes={notes} />
           ))}
         </ul>
       </SortableContext>
@@ -292,7 +308,8 @@ function SortableTodos({ listId, todos, listRef }: { listId: string; todos: Todo
   )
 }
 
-function TodoRow({ todo }: { todo: Todo }) {
+/** One line of a list: a task with its checkbox, or in a notes list a note with a plain marker. */
+function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: todo.id })
   // Which of the task's two fields the caret starts in, or null while the task is only shown.
   const [editing, setEditing] = useState<'text' | 'note' | null>(null)
@@ -304,19 +321,23 @@ function TodoRow({ todo }: { todo: Todo }) {
       className={`todo-row${isDragging ? ' dragging' : ''}${tall ? ' tall' : ''}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={todo.done}
-        aria-label={todo.text}
-        className="mark dim"
-        onClick={() => setTodoDone(todo.id, !todo.done)}
-      >
-        <Tick done={todo.done} />
-      </button>
+      {notes ? (
+        <span className="bullet dim" aria-hidden="true" />
+      ) : (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={todo.done}
+          aria-label={todo.text}
+          className="mark dim"
+          onClick={() => setTodoDone(todo.id, !todo.done)}
+        >
+          <Tick done={todo.done} />
+        </button>
+      )}
       {editing ? (
         <>
-          <TodoEditor todo={todo} start={editing} onClose={() => setEditing(null)} />
+          <TodoEditor todo={todo} notes={notes} start={editing} onClose={() => setEditing(null)} />
           {/* Kept from stealing focus, so pressing it does not first save the edit. */}
           <button type="button" className="del warn" onMouseDown={(event) => event.preventDefault()} onClick={() => deleteTodo(todo.id)}>
             delete
@@ -325,12 +346,12 @@ function TodoRow({ todo }: { todo: Todo }) {
       ) : (
         <button
           type="button"
-          className={todo.done ? 'todo-label done' : 'todo-label'}
+          className={todo.done && !notes ? 'todo-label done' : 'todo-label'}
           aria-label={todo.note ? `Edit: ${todo.text}. Note: ${todo.note}` : `Edit: ${todo.text}`}
           // A press on the note starts in the note.
           onClick={(event) => setEditing((event.target as HTMLElement).closest('.todo-note') ? 'note' : 'text')}
         >
-          <TodoText todo={todo} lines={3} />
+          <TodoText todo={todo} lines={notes ? 8 : 3} />
         </button>
       )}
       <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${todo.text}`}>
@@ -344,7 +365,7 @@ function TodoRow({ todo }: { todo: Todo }) {
  * A task's text and its note, edited together. Both are saved once focus leaves the pair, or on
  * Enter in the text (Ctrl+Enter in the note, where Enter starts a new line). Escape saves nothing.
  */
-function TodoEditor({ todo, start, onClose }: { todo: Todo; start: 'text' | 'note'; onClose: () => void }) {
+function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolean; start: 'text' | 'note'; onClose: () => void }) {
   const [text, setText] = useState(todo.text)
   const [note, setNote] = useState(todo.note)
   const box = useRef<HTMLDivElement>(null)
@@ -377,7 +398,7 @@ function TodoEditor({ todo, start, onClose }: { todo: Todo; start: 'text' | 'not
     <div className="todo-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
       <input
         className="edit"
-        aria-label="Task text"
+        aria-label={notes ? 'Note title' : 'Task text'}
         value={text}
         maxLength={MAX_TEXT}
         autoFocus={start === 'text'}
@@ -389,8 +410,8 @@ function TodoEditor({ todo, start, onClose }: { todo: Todo; start: 'text' | 'not
       <textarea
         ref={noteField}
         className="edit note-edit"
-        aria-label="Note"
-        placeholder="add a note"
+        aria-label={notes ? 'Details' : 'Note'}
+        placeholder={notes ? 'add details' : 'add a note'}
         rows={2}
         value={note}
         maxLength={MAX_TEXT}

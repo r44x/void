@@ -3,7 +3,9 @@ import { byPosition, planMove, positionAtEnd } from './order.ts'
 import { getCollection, newId, useCollection, write } from './sync/store.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
-export type List = { id: string; name: string; position: string }
+/** A list is a checklist ("tasks") or, without checkboxes, a place for notes. */
+export type ListKind = 'tasks' | 'notes'
+export type List = { id: string; name: string; position: string; kind: ListKind }
 /** `note` is the free text kept under a task, empty when it has none. */
 export type Todo = { id: string; listId: string; text: string; note: string; done: boolean; position: string }
 
@@ -16,7 +18,7 @@ function toLists(records: SyncRecord[]): List[] {
   const lists: List[] = []
   for (const { id, data } of records) {
     if (typeof data.name === 'string' && typeof data.position === 'string') {
-      lists.push({ id, name: data.name, position: data.position })
+      lists.push({ id, name: data.name, position: data.position, kind: data.kind === 'notes' ? 'notes' : 'tasks' })
     }
   }
   return lists.sort(byPosition)
@@ -56,12 +58,13 @@ export function useTodosByList(): Map<string, Todo[]> {
   }, [records])
 }
 
-/** How many tasks are still to do, over all lists. */
+/** How many tasks are still to do, over all checklists. Notes are never "to do". */
 export function useOpenTaskCount(): number {
   const lists = useLists()
   const todosByList = useTodosByList()
   return useMemo(
-    () => lists.reduce((count, list) => count + (todosByList.get(list.id) ?? []).filter((todo) => !todo.done).length, 0),
+    () =>
+      lists.reduce((count, list) => (list.kind === 'notes' ? count : count + (todosByList.get(list.id) ?? []).filter((todo) => !todo.done).length), 0),
     [lists, todosByList],
   )
 }
@@ -81,6 +84,11 @@ export function createList(name: string): string {
 
 export function renameList(id: string, name: string): void {
   write('lists', id, { fields: { name } })
+}
+
+/** Turns a checklist into notes or back. Ticks are kept out of sight meanwhile, not lost. */
+export function setListKind(id: string, kind: ListKind): void {
+  write('lists', id, { fields: { kind } })
 }
 
 export function deleteList(id: string): void {

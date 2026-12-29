@@ -63,8 +63,9 @@ export function TodoText({ todo, lines }: { todo: Todo; lines: number }) {
   )
 }
 
-/** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
-export function AddTodo({ listId, onAdded, focus = false }: { listId: string; onAdded?: (id: string) => void; focus?: boolean }) {
+/** The "add a task" line under a list ("add a note" under a notes list). Focus stays in it, so several tasks can be typed in a row. */
+export function AddTodo(props: { listId: string; onAdded?: (id: string) => void; focus?: boolean; notes?: boolean }) {
+  const { listId, onAdded, focus = false, notes = false } = props
   const [text, setText] = useState('')
   // Arriving to add a task (the app's "Add task" shortcut) puts the caret in the field straight away.
   const input = useRef<HTMLInputElement>(null)
@@ -83,8 +84,8 @@ export function AddTodo({ listId, onAdded, focus = false }: { listId: string; on
       <Icon name="plus" className="mark dim" />
       <input
         ref={input}
-        aria-label="Add a task"
-        placeholder="add a task"
+        aria-label={notes ? 'Add a note' : 'Add a task'}
+        placeholder={notes ? 'add a note' : 'add a task'}
         value={text}
         maxLength={MAX_TEXT}
         enterKeyHint="done"
