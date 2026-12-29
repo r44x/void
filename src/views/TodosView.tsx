@@ -20,7 +20,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useMediaQuery } from '../hooks.ts'
-import { Link, navigate } from '../router.tsx'
+import { Link, navigate, useQuery } from '../router.tsx'
 import {
   clearCompleted,
   createList,
@@ -51,6 +51,8 @@ export function TodosView({ listId }: { listId?: string }) {
   const todosByList = useTodosByList()
   const mainId = useMainListId(lists)
   const selected = lists.find((list) => list.id === listId) ?? lists.find((list) => list.id === mainId)
+  // "/todos?add" is where the app's "Add task" shortcut leads: the list shown on Home, ready for typing.
+  const adding = useQuery().has('add')
 
   return (
     <div className="todos">
@@ -64,6 +66,7 @@ export function TodosView({ listId }: { listId?: string }) {
           isMain={selected.id === mainId}
           index={lists.indexOf(selected)}
           listCount={lists.length}
+          adding={adding}
         />
       ) : (
         <p className="dim empty">No lists yet. Name your first one to begin.</p>
@@ -174,8 +177,8 @@ function NewList() {
   )
 }
 
-function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: number; listCount: number }) {
-  const { list, todos, isMain, index, listCount } = props
+function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: number; listCount: number; adding: boolean }) {
+  const { list, todos, isMain, index, listCount, adding } = props
   const [renaming, setRenaming] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const doneCount = todos.filter((todo) => todo.done).length
@@ -210,7 +213,7 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
 
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
       <SortableTodos listId={list.id} todos={todos} listRef={listRef} />
-      <AddTodo listId={list.id} onAdded={(id) => (added.current = id)} />
+      <AddTodo listId={list.id} focus={adding} onAdded={(id) => (added.current = id)} />
 
       <div className="list-actions">
         {doneCount > 0 && (

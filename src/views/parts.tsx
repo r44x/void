@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
 import { addTodo } from '../todos.ts'
@@ -50,8 +50,13 @@ export function Tick({ done }: { done: boolean }) {
 }
 
 /** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
-export function AddTodo({ listId, onAdded }: { listId: string; onAdded?: (id: string) => void }) {
+export function AddTodo({ listId, onAdded, focus = false }: { listId: string; onAdded?: (id: string) => void; focus?: boolean }) {
   const [text, setText] = useState('')
+  // Arriving to add a task (the app's "Add task" shortcut) puts the caret in the field straight away.
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus) input.current?.focus()
+  }, [focus])
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const clean = text.trim()
@@ -63,6 +68,7 @@ export function AddTodo({ listId, onAdded }: { listId: string; onAdded?: (id: st
     <form className="add" onSubmit={submit}>
       <Icon name="plus" className="mark dim" />
       <input
+        ref={input}
         aria-label="Add a task"
         placeholder="add a task"
         value={text}

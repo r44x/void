@@ -83,6 +83,10 @@ An article not read yet has a small accent square before its title, but only und
 
 From 768px the top bar and the pages share one frame, 1400px at most, centred in a wider window (`.app` in `src/styles.css`). A page may be narrower than the frame (lists and weather 960px, settings 640px) and then starts at its left edge.
 
+## App shortcuts
+
+A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/todos?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.
+
 ## Backups
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.
