@@ -99,10 +99,10 @@ test('what a device lets go of: old read, very old, and anything past the newest
     ...Array.from({ length: 510 }, (_, i) => article(100 + i)),
   ]
   const marks = new Map<number, Mark>([
-    [2, { read: true, saved: true, readAt: T0 - 99 * DAY }],
-    [3, { read: true, saved: false, readAt: T0 - 31 * DAY }],
-    [4, { read: true, saved: true, readAt: T0 - 31 * DAY }],
-    [5, { read: true, saved: false, readAt: T0 - 29 * DAY }],
+    [2, { read: true, saved: true, readAt: T0 - 99 * DAY, savedAt: T0 - 99 * DAY }],
+    [3, { read: true, saved: false, readAt: T0 - 31 * DAY, savedAt: 0 }],
+    [4, { read: true, saved: true, readAt: T0 - 31 * DAY, savedAt: T0 - 31 * DAY }],
+    [5, { read: true, saved: false, readAt: T0 - 29 * DAY, savedAt: 0 }],
   ])
   const doomed = new Set(chooseDoomed(articles, marks, T0))
   assert.ok(doomed.has(1) && doomed.has(3))
@@ -120,4 +120,26 @@ test('what a device lets go of: old read, very old, and anything past the newest
   await dropArticles(db, [1, 3])
   assert.deepEqual(await db.getAllKeys('articles'), [2, 4, 5])
   assert.deepEqual(await db.getAllKeys('bodies'), [2, 4, 5])
+})
+
+test('an article un-saved by a slip is kept for 30 days; the newest 500 are the newest by date, not by arrival', () => {
+  const article = (id: number, publishedAt: number, fetchedAt = T0): ArticleMeta => ({
+    id, feedId: 1, url: null, title: String(id), author: null, publishedAt, fetchedAt, excerpt: '', thumb: false, lead: null,
+  })
+  const articles = [
+    article(1, T0 - 200 * DAY, T0 - 200 * DAY), // old, un-saved yesterday
+    article(2, T0 - 200 * DAY, T0 - 200 * DAY), // old, un-saved long ago
+    article(3, T0), // published today, although it arrived before everything below
+    ...Array.from({ length: 510 }, (_, i) => article(100 + i, T0 - DAY - i)), // arrived later, published earlier
+  ]
+  const marks = new Map<number, Mark>([
+    [1, { read: true, saved: false, readAt: T0 - 150 * DAY, savedAt: T0 - DAY }],
+    [2, { read: true, saved: false, readAt: T0 - 150 * DAY, savedAt: T0 - 31 * DAY }],
+  ])
+  const doomed = new Set(chooseDoomed(articles, marks, T0))
+  assert.ok(!doomed.has(1), 'un-saved yesterday: still here, so the slip can be undone')
+  assert.ok(doomed.has(2), 'un-saved over 30 days ago: the usual rules apply again')
+  assert.ok(!doomed.has(3), 'the lowest id, but the newest article')
+  assert.equal(articles.filter((a) => !doomed.has(a.id)).length, 501)
+  assert.ok(!doomed.has(100) && doomed.has(609), 'what goes is what was published earliest')
 })

@@ -43,11 +43,13 @@ Every screen reads from a copy of the data on the device (IndexedDB), so nothing
 
 The server fetches every feed each half hour and keeps the articles. Devices only download them (`GET /api/articles`), so adding or removing a feed needs the server in reach, while reading does not.
 
-- Each device holds the newest 500 articles and everything saved, with their text and small pictures. Pictures inside an article are kept once they have been seen.
+- Each device holds the newest 500 articles by date and everything saved, with their text and small pictures. Pictures inside an article are kept once they have been seen.
 - Read and saved marks are synced records like todos, so they work offline.
 - Article HTML is cleaned on the server and its pictures are fetched through the server, so reading an article never contacts the site it came from.
 - A picture for the list comes from the feed, or else from the article's own page. Articles without one are shown as text.
-- Read articles are deleted 30 days after they were read and unread ones after 90 days. Saved articles are kept.
+- Read articles are deleted 30 days after they were read and unread ones after 90 days. Saved articles are kept, and an article that is un-saved is kept for another 30 days in case that was a slip.
+- A feed address you type may be on the home network. Nothing else the server fetches may be: not a picture, not an article page, not a feed that a public page points to or redirects to.
+- VOID has no login, so the server refuses any change that a browser says comes from another website.
 
 ## Weather
 
@@ -56,6 +58,8 @@ Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by eac
 ## Backups
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The Status screen offers the feeds as OPML and the todos as JSON.
+
+To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server notices that the database is a copy put back (it compares a token in the database with `void.token` beside it) and tells every device to start over against it. Todos changed on a device since that copy was made are sent up again; article lists are downloaded afresh.
 
 ## Release
 

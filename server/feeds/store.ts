@@ -1,5 +1,5 @@
 import { isStamp, stampTime } from '../../shared/hlc.ts'
-import { ARTICLE_WINDOW, READ_KEPT_MS, UNREAD_KEPT_MS } from '../../shared/limits.ts'
+import { ARTICLE_WINDOW, READ_KEPT_MS, UNREAD_KEPT_MS, isHeld } from '../../shared/limits.ts'
 import { getMeta, setMeta, transaction, type Db } from '../db.ts'
 
 /** Reading and writing feeds and articles in the database. No network, no clocks of its own. */
@@ -24,6 +24,8 @@ export type FeedRow = {
   last_modified: string | null
   fetched_at: number | null
   error: string | null
+  /** 1 if the feed lives on the home network, 0 if on the internet, null until its first fetch tells. */
+  lan: number | null
 }
 
 export type NewArticle = {
@@ -102,14 +104,18 @@ export function findFeedByUrl(db: Db, url: string): Feed | undefined {
   return row && toFeed(row)
 }
 
-export function insertFeed(db: Db, feed: { url: string; title: string; siteUrl: string | null; customTitle?: string }): number {
+export function insertFeed(db: Db, feed: { url: string; title: string; siteUrl: string | null; customTitle?: string; lan?: boolean }): number {
   return transaction(db, () => {
     const result = db
-      .prepare('INSERT INTO feeds (url, title, custom_title, site_url) VALUES (?, ?, ?, ?)')
-      .run(feed.url, feed.title, feed.customTitle ?? null, feed.siteUrl)
+      .prepare('INSERT INTO feeds (url, title, custom_title, site_url, lan) VALUES (?, ?, ?, ?, ?)')
+      .run(feed.url, feed.title, feed.customTitle ?? null, feed.siteUrl, feed.lan === undefined ? null : Number(feed.lan))
     bumpRev(db)
     return Number(result.lastInsertRowid)
   })
+}
+
+export function setFeedLan(db: Db, id: number, lan: boolean): void {
+  db.prepare('UPDATE feeds SET lan = ? WHERE id = ?').run(Number(lan), id)
 }
 
 /** Sets the user's own name for a feed, or with null goes back to the feed's own title. */
@@ -127,8 +133,10 @@ export function deleteFeed(db: Db, id: number): number[] {
     const ids = (db.prepare('SELECT id FROM articles WHERE feed_id = ?').all(id) as { id: number }[]).map((row) => row.id)
     const dropMarks = db.prepare(`DELETE FROM records WHERE collection = 'articleState' AND id = ?`)
     for (const articleId of ids) dropMarks.run(String(articleId))
+    const before = windowIds(db)
     db.prepare('DELETE FROM feeds WHERE id = ?').run(id)
     bumpRev(db)
+    resendNewcomers(db, before)
     return ids
   })
 }
@@ -225,29 +233,56 @@ export function touchArticle(db: Db, id: number): void {
   })
 }
 
-const SAVED_IDS = `SELECT CAST(id AS INTEGER) FROM records
-  WHERE collection = 'articleState' AND deleted = 0 AND json_extract(data, '$.saved') = 1`
+// The same rule as isHeld() in shared/limits.ts: saved, or un-saved after the given moment.
+// A stamp starts with its time in milliseconds, 13 digits.
+const HELD_IDS = `SELECT CAST(id AS INTEGER) FROM records
+  WHERE collection = 'articleState' AND deleted = 0
+    AND (json_extract(data, '$.saved') = 1 OR CAST(substr(json_extract(stamps, '$.saved'), 1, 13) AS INTEGER) > ?)`
+
+// Newest first means by the date an article was published, as in the list the user reads.
+// The order they happened to be fetched in says nothing: a feed added today may hold only old posts.
+const NEWEST_FIRST = 'published_at DESC, id DESC'
+
+/** The newest ARTICLE_WINDOW articles: the ones every device holds. */
+function windowIds(db: Db): Set<number> {
+  const rows = db.prepare(`SELECT id FROM articles WHERE purged = 0 ORDER BY ${NEWEST_FIRST} LIMIT ?`).all(ARTICLE_WINDOW) as { id: number }[]
+  return new Set(rows.map((row) => row.id))
+}
+
+/**
+ * After articles went away, older ones move up into the window. Devices only ask for what
+ * changed after the number they are level with, so the newcomers are numbered afresh.
+ */
+function resendNewcomers(db: Db, before: Set<number>): void {
+  const renumber = db.prepare('UPDATE articles SET rev = ? WHERE id = ?')
+  for (const id of windowIds(db)) {
+    if (!before.has(id)) renumber.run(bumpRev(db), id)
+  }
+}
 
 /**
  * The next page of articles that changed after \`since\`, oldest change first.
- * Only the newest ARTICLE_WINDOW articles and the saved ones are ever sent.
+ * Only the newest ARTICLE_WINDOW articles and the held ones (see isHeld) are ever sent.
  */
-export function articlesPage(db: Db, since: number, limit: number): { articles: ArticleRow[]; next: number; more: boolean } {
-  const edge = db.prepare('SELECT id FROM articles WHERE purged = 0 ORDER BY id DESC LIMIT 1 OFFSET ?').get(ARTICLE_WINDOW - 1) as { id: number } | undefined
+export function articlesPage(db: Db, since: number, limit: number, now: number): { articles: ArticleRow[]; next: number; more: boolean } {
+  const edge = db.prepare(`SELECT published_at, id FROM articles WHERE purged = 0 ORDER BY ${NEWEST_FIRST} LIMIT 1 OFFSET ?`).get(ARTICLE_WINDOW - 1) as
+    | { published_at: number; id: number }
+    | undefined
   const rows = db
     .prepare(
       `SELECT id, feed_id, url, title, author, published_at, fetched_at, excerpt, html, image_url, thumb, rev
        FROM articles
-       WHERE rev > ? AND purged = 0 AND (id >= ? OR id IN (${SAVED_IDS}))
+       WHERE rev > ? AND purged = 0
+         AND (published_at > ? OR (published_at = ? AND id >= ?) OR id IN (${HELD_IDS}))
        ORDER BY rev LIMIT ?`,
     )
-    .all(since, edge?.id ?? 0, limit + 1) as ArticleRow[]
+    .all(since, edge?.published_at ?? -1, edge?.published_at ?? -1, edge?.id ?? 0, now - READ_KEPT_MS, limit + 1) as ArticleRow[]
   const more = rows.length > limit
   const articles = more ? rows.slice(0, limit) : rows
   return { articles, more, next: more ? articles.at(-1)!.rev : articleRev(db) }
 }
 
-type Mark = { read: boolean; readAt: number; saved: boolean }
+type Mark = { read: boolean; readAt: number; saved: boolean; savedAt: number }
 
 function articleMarks(db: Db): Map<number, Mark> {
   const rows = db.prepare(`SELECT id, data, stamps FROM records WHERE collection = 'articleState' AND deleted = 0`).all() as {
@@ -258,15 +293,17 @@ function articleMarks(db: Db): Map<number, Mark> {
   const marks = new Map<number, Mark>()
   for (const row of rows) {
     const data = JSON.parse(row.data) as { read?: unknown; saved?: unknown }
-    const stamp = (JSON.parse(row.stamps) as { read?: unknown }).read
-    marks.set(Number(row.id), { read: data.read === true, saved: data.saved === true, readAt: isStamp(stamp) ? stampTime(stamp) : 0 })
+    const stamps = JSON.parse(row.stamps) as { read?: unknown; saved?: unknown }
+    const time = (stamp: unknown) => (isStamp(stamp) ? stampTime(stamp) : 0)
+    marks.set(Number(row.id), { read: data.read === true, saved: data.saved === true, readAt: time(stamps.read), savedAt: time(stamps.saved) })
   }
   return marks
 }
 
 /**
  * Clears out old articles: read ones 30 days after they were read, unread ones 90 days
- * after they arrived. Saved articles are never cleared. The row itself stays, emptied,
+ * after they arrived. Saved articles are never cleared, and neither is one un-saved in the
+ * last 30 days. The row itself stays, emptied,
  * for as long as the feed still lists the article, so it is not fetched again as new.
  * Returns the ids cleared, so their thumbnails can be deleted.
  */
@@ -275,15 +312,17 @@ export function purgeOld(db: Db, now: number): number[] {
   const rows = db.prepare('SELECT id, fetched_at FROM articles WHERE purged = 0').all() as { id: number; fetched_at: number }[]
   const doomed = rows.filter(({ id, fetched_at }) => {
     const mark = marks.get(id)
-    if (mark?.saved) return false
+    if (mark && isHeld(mark.saved, mark.savedAt, now)) return false
     if (mark?.read && mark.readAt < now - READ_KEPT_MS) return true
     return fetched_at < now - UNREAD_KEPT_MS
   })
   transaction(db, () => {
+    const before = windowIds(db)
     const empty = db.prepare(`UPDATE articles SET purged = 1, title = '', excerpt = '', html = '', author = NULL, image_url = NULL, thumb = ?, thumb_type = NULL WHERE id = ?`)
     for (const { id } of doomed) empty.run(THUMB_NONE, id)
     // Marks for articles that no longer exist are of no use to anyone.
     db.exec(`DELETE FROM records WHERE collection = 'articleState' AND CAST(id AS INTEGER) NOT IN (SELECT id FROM articles WHERE purged = 0)`)
+    if (doomed.length > 0) resendNewcomers(db, before)
   })
   return doomed.map((row) => row.id)
 }

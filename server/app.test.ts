@@ -159,3 +159,21 @@ test('events: a watcher hears the current revision, then each change', async (t)
   await waitFor(/event: rev\ndata: 1\n/)
   await waitFor(/event: ping/)
 })
+
+test('another website cannot change anything: cross-site requests and plain form posts are refused', async (t) => {
+  const { app, sync } = setup(t)
+  const body = JSON.stringify({ epoch: null, since: 0, ops: [{ collection: 'lists', id: 'x', ts: stamp(1_798_500_000_000), fields: { name: 'Planted', position: 'a0' } }] })
+  const post = (path: string, headers: Record<string, string>, sent: string | undefined = body) => app.request(path, { method: 'POST', headers, body: sent })
+
+  assert.equal((await post('/api/sync', { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await post('/api/sync', { 'content-type': 'application/json', 'sec-fetch-site': 'same-site' })).status, 403)
+  assert.equal((await post('/api/sync', { 'content-type': 'text/plain' })).status, 415, 'a body another site can send without asking')
+  assert.equal((await post('/api/feeds/refresh', {}, undefined)).status, 415)
+  assert.equal((await app.request('/api/feeds/1', { method: 'DELETE', headers: { 'sec-fetch-site': 'cross-site' } })).status, 403)
+  assert.equal((await app.request('/api/feeds/1', { method: 'DELETE' })).status, 404, 'a request with no body needs no content type')
+  assert.deepEqual((await sync(0)).body.records, [], 'nothing got through')
+
+  assert.equal((await post('/api/sync', { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' })).status, 200)
+  assert.equal((await sync(0)).body.records.length, 1)
+  assert.equal((await app.request('/api/status', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 200, 'reading is not affected')
+})

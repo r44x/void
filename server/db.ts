@@ -34,7 +34,8 @@ export function openDb(dataDir: string): Db {
     etag TEXT,
     last_modified TEXT,
     fetched_at INTEGER,
-    error TEXT
+    error TEXT,
+    lan INTEGER
   ) STRICT`)
   db.exec(`CREATE TABLE IF NOT EXISTS articles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +56,7 @@ export function openDb(dataDir: string): Db {
     UNIQUE (feed_id, guid)
   ) STRICT`)
   db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
+  db.exec('CREATE INDEX IF NOT EXISTS articles_newest ON articles (published_at, id)')
   // The epoch names this database. Devices use it to notice a replaced database.
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')`).run()

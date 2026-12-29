@@ -8,3 +8,12 @@ export const ARTICLE_WINDOW = 500
 export const READ_KEPT_MS = 30 * DAY
 /** An article nobody read or saved is cleared out this long after it arrived. */
 export const UNREAD_KEPT_MS = 90 * DAY
+
+/**
+ * Whether an article is kept whatever its age: it is saved, or it was un-saved so recently
+ * that this may have been a slip. Without the second part, un-saving an old article would
+ * make it vanish from every device within minutes, with nothing to undo.
+ */
+export function isHeld(saved: boolean, savedAt: number, now: number): boolean {
+  return saved || savedAt > now - READ_KEPT_MS
+}

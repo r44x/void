@@ -11,11 +11,12 @@ const COLLECTION = 'articleState'
 function toMarks(records: SyncRecord[]): Map<number, Mark> {
   const marks = new Map<number, Mark>()
   for (const record of records) {
-    const stamp = record.stamps.read
+    const time = (stamp: unknown) => (isStamp(stamp) ? stampTime(stamp) : 0)
     marks.set(Number(record.id), {
       read: record.data.read === true,
       saved: record.data.saved === true,
-      readAt: isStamp(stamp) ? stampTime(stamp) : 0,
+      readAt: time(record.stamps.read),
+      savedAt: time(record.stamps.saved),
     })
   }
   return marks

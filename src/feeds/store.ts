@@ -3,9 +3,9 @@ import type { FeedInfo } from '../../shared/protocol.ts'
 import type { Fetch } from '../sync/engine.ts'
 import type { ArticleMeta, LocalDb } from '../sync/localDb.ts'
 import { forget, getCollection, onServerEvent } from '../sync/store.ts'
-import { chooseDoomed, dropArticles, readFeeds, syncArticles } from './articleSync.ts'
+import { chooseDoomed, dropArticles, newestFirst, readFeeds, syncArticles } from './articleSync.ts'
 import { currentMarks } from './marks.ts'
-import { keepThumbs } from './thumbs.ts'
+import { keepThumbs, setThumbDatabase } from './thumbs.ts'
 
 /**
  * The page's live copy of feeds and articles. Like the todo store, every screen reads from
@@ -21,6 +21,7 @@ export type FeedsStatus = {
 const LOCK = 'void-articles'
 const CHANNEL = 'void-articles'
 const POLL_EVERY_MS = 5 * 60_000
+const EVENT_SPACING_MS = 3_000
 
 let db: LocalDb
 let feeds: FeedInfo[] = []
@@ -39,15 +40,26 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-/** Newest first. An article's date is when it was published, never later than when it arrived. */
-function newestFirst(a: ArticleMeta, b: ArticleMeta): number {
-  return b.publishedAt - a.publishedAt || b.id - a.id
-}
+const FIELDS = ['feedId', 'url', 'title', 'author', 'publishedAt', 'fetchedAt', 'excerpt', 'thumb', 'lead'] as const
+const same = (a: ArticleMeta, b: ArticleMeta) => FIELDS.every((field) => a[field] === b[field])
 
 async function loadFromDevice(): Promise<void> {
-  const [storedFeeds, storedArticles, storedCursor] = await Promise.all([readFeeds(db), db.getAll('articles'), db.get('meta', 'articleCursor')])
-  feeds = storedFeeds
-  articles = storedArticles.sort(newestFirst)
+  const [storedFeeds, storedArticles, storedCursor, storedEpoch] = await Promise.all([
+    readFeeds(db),
+    db.getAll('articles'),
+    db.get('meta', 'articleCursor'),
+    db.get('meta', 'articleEpoch'),
+  ])
+  if (typeof storedEpoch === 'string') setThumbDatabase(storedEpoch)
+  if (JSON.stringify(storedFeeds) !== JSON.stringify(feeds)) feeds = storedFeeds
+  // An article that did not change keeps the object it had, so its row on screen is left alone.
+  // While thumbnails are being made this runs every few seconds, over hundreds of articles.
+  articles = storedArticles
+    .map((article) => {
+      const before = byId.get(article.id)
+      return before && same(before, article) ? before : article
+    })
+    .sort(newestFirst)
   byId = new Map(articles.map((article) => [article.id, article]))
   if (typeof storedCursor === 'number') {
     cursor = storedCursor
@@ -125,8 +137,16 @@ export async function syncFeedsNow(): Promise<void> {
 export async function startFeeds(localDb: LocalDb): Promise<void> {
   db = localDb
   await loadFromDevice()
+  // The server announces every batch of finished thumbnails. One download every few seconds is plenty.
+  let lastEvent = 0
+  let eventTimer: ReturnType<typeof setTimeout> | undefined
   onServerEvent('articles', (data) => {
-    if (Number(data) !== cursor) void syncFeedsNow()
+    if (Number(data) === cursor || eventTimer) return
+    eventTimer = setTimeout(() => {
+      eventTimer = undefined
+      lastEvent = Date.now()
+      void syncFeedsNow()
+    }, Math.max(0, lastEvent + EVENT_SPACING_MS - Date.now()))
   })
   if ('BroadcastChannel' in globalThis) {
     channel = new BroadcastChannel(CHANNEL)

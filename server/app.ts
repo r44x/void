@@ -61,6 +61,21 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
   const compressed = compress()
   app.use(async (c, next) => (c.req.path === EVENTS_PATH ? next() : compressed(c, next)))
 
+  // VOID has no login, so a request is trusted for where it comes from. Another website open in
+  // the same browser must not be able to change anything here. A browser says when a request
+  // comes from another site. Older browsers do not, but they ask the server before sending
+  // anything across sites except a plain form post, and this server never says yes. So a
+  // POST must carry a JSON or XML body, which a plain form post cannot.
+  app.use('/api/*', async (c, next) => {
+    const method = c.req.method
+    if (method === 'GET' || method === 'HEAD') return next()
+    const from = c.req.header('sec-fetch-site')
+    if (from !== undefined && from !== 'same-origin' && from !== 'none') return c.json({ error: 'cross_site' }, 403)
+    const type = c.req.header('content-type') ?? ''
+    if (method === 'POST' && !/^(application\/json|application\/xml|text\/xml)\b/i.test(type)) return c.json({ error: 'bad_content_type' }, 415)
+    return next()
+  })
+
   const noStore = (c: Context) => c.header('Cache-Control', 'no-store')
   const readJson = async (c: Context): Promise<Record<string, unknown> | null> => {
     try {

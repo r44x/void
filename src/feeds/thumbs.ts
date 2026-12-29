@@ -6,7 +6,15 @@ import type { ArticleMeta } from '../sync/localDb.ts'
  */
 
 export const THUMB_CACHE = 'void-thumbs'
-export const thumbUrl = (id: number) => `/api/thumb/${id}`
+let database = ''
+/**
+ * Article ids are only unique within one server database, and thumbnails are cached for good.
+ * Naming the database in the address keeps a picture from an earlier database off a new article.
+ */
+export function setThumbDatabase(epoch: string): void {
+  database = epoch.slice(0, 8)
+}
+export const thumbUrl = (id: number) => `/api/thumb/${id}?v=${database}`
 
 let running = false
 let again: ArticleMeta[] | null = null

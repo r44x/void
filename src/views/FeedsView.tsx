@@ -45,9 +45,12 @@ function Stream({ saved }: { saved: boolean }) {
   const [undo, setUndo] = useState<number[] | null>(null)
 
   // In the unread view an article is read the moment it is opened. It stays listed, dimmed,
-  // until the view changes, so the list does not shift under the reader.
+  // until the view changes, so the list does not shift under the reader. The same goes for an
+  // article un-saved while reading the saved ones.
   const scope = `${mode}|${feedId ?? ''}`
   const [kept, setKept] = useState<{ scope: string; ids: ReadonlySet<number> }>({ scope, ids: NO_IDS })
+  // Forgotten as soon as the view changes, so coming back to a view shows it afresh.
+  if (kept.scope !== scope) setKept({ scope, ids: NO_IDS })
   const keptIds = kept.scope === scope ? kept.ids : NO_IDS
 
   const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
@@ -63,12 +66,14 @@ function Stream({ saved }: { saved: boolean }) {
   const listed = useMemo(
     () =>
       articles.filter((article) => {
+        // The open article is always listed, so stepping to the next one works from anywhere.
+        if (article.id === openId) return true
         if (feedId && article.feedId !== feedId) return false
+        if (mode === 'all' || keptIds.has(article.id)) return true
         const mark = marks.get(article.id)
-        if (mode === 'saved') return mark?.saved === true
-        return mode === 'all' || !mark?.read || keptIds.has(article.id)
+        return mode === 'saved' ? mark?.saved === true : !mark?.read
       }),
-    [articles, marks, mode, feedId, keptIds],
+    [articles, marks, mode, feedId, keptIds, openId],
   )
   const unreadListed = useMemo(() => listed.filter((article) => !marks.get(article.id)?.read).map((article) => article.id), [listed, marks])
 
@@ -80,7 +85,7 @@ function Stream({ saved }: { saved: boolean }) {
   // Reading on open.
   useEffect(() => {
     if (!open) return
-    setKept((before) => (before.scope === scope ? { scope, ids: new Set(before.ids).add(open.id) } : { scope, ids: new Set([open.id]) }))
+    setKept((before) => ({ scope, ids: new Set(before.scope === scope ? before.ids : NO_IDS).add(open.id) }))
     if (!marks.get(open.id)?.read) setRead([open.id], true)
     // Runs only when a different article is opened, so that marking it unread again sticks.
   }, [open?.id])
@@ -101,14 +106,21 @@ function Stream({ saved }: { saved: boolean }) {
   const wasOpen = useRef<number | null>(null)
   const readerRef = useRef<HTMLElement>(null)
   const streamRef = useRef<HTMLElement>(null)
+  // The position is noted while the list is on screen. Once the reader has replaced the list
+  // the page is short, and asking then would only give the top.
+  useEffect(() => {
+    const note = () => {
+      if (wasOpen.current === null) listScroll.current = window.scrollY
+    }
+    addEventListener('scroll', note, { passive: true })
+    return () => removeEventListener('scroll', note)
+  }, [])
   useLayoutEffect(() => {
-    const before = wasOpen.current
     wasOpen.current = openId
     if (wide) {
       if (openId) readerRef.current?.scrollTo(0, 0)
       return
     }
-    if (openId && !before) listScroll.current = window.scrollY
     window.scrollTo(0, openId ? 0 : listScroll.current)
   }, [openId, wide])
   useEffect(() => {

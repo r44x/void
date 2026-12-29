@@ -143,13 +143,21 @@ export function useNow(everyMs = 60_000): number {
 /** A choice remembered on this device between visits. */
 export function useStoredChoice<T extends string>(key: string, choices: readonly T[], fallback: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => {
-    const stored = localStorage.getItem(key) as T | null
-    return stored !== null && choices.includes(stored) ? stored : fallback
+    try {
+      const stored = localStorage.getItem(key) as T | null
+      return stored !== null && choices.includes(stored) ? stored : fallback
+    } catch {
+      return fallback
+    }
   })
   const choose = useCallback(
     (next: T) => {
-      localStorage.setItem(key, next)
       setValue(next)
+      try {
+        localStorage.setItem(key, next)
+      } catch {
+        // Storage is full or switched off: the choice holds until the page is closed.
+      }
     },
     [key],
   )

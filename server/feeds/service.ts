@@ -25,6 +25,7 @@ import {
   purgeOld,
   recordFetch,
   renameFeed,
+  setFeedLan,
   setThumb,
   THUMB_NONE,
   THUMB_READY,
@@ -80,8 +81,8 @@ const PAGE_SIZE = 60
 const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.7, */*;q=0.5'
 const GUESSES = ['/feed', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml']
 
-/** Runs jobs a few at a time. */
-function createQueue(concurrency: number) {
+/** Runs jobs a few at a time. A job that fails is reported and the rest carry on. */
+function createQueue(concurrency: number, failed: (error: unknown) => void) {
   const waiting: (() => Promise<void>)[] = []
   let running = 0
   let whenIdle: (() => void)[] = []
@@ -89,10 +90,12 @@ function createQueue(concurrency: number) {
     while (running < concurrency && waiting.length > 0) {
       const job = waiting.shift()!
       running++
-      void job().finally(() => {
-        running--
-        pump()
-      })
+      void job()
+        .catch(failed)
+        .finally(() => {
+          running--
+          pump()
+        })
     }
     if (running === 0 && waiting.length === 0) {
       for (const resolve of whenIdle) resolve()
@@ -111,7 +114,9 @@ function createQueue(concurrency: number) {
 function normaliseAddress(input: string): string {
   const trimmed = input.trim()
   if (!trimmed) throw new FeedProblem('Type the address of a feed or a website.')
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^feed:(\/\/)?/i, '')}`
+  // Feed links are sometimes written feed://example.com/rss or feed:https://example.com/rss.
+  const bare = trimmed.replace(/^feed:(\/\/)?/i, '')
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(bare) ? bare : `https://${bare}`
   let url: URL
   try {
     url = new URL(withScheme)
@@ -163,13 +168,19 @@ export function createFeedService(options: FeedServiceOptions) {
 
   // --- storing what a fetch brought --------------------------------------------
 
-  const thumbs = createQueue(3)
-  const fetches = createQueue(4)
+  // Background work must never take the server down: a full disk fails one job, not the process.
+  const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  const jobFailed = (error: unknown) => log(`Background job failed: ${reason(error)}`)
+  const thumbs = createQueue(3, jobFailed)
+  const fetches = createQueue(4, jobFailed)
+  /** Feeds with a fetch waiting or under way. */
   const fetching = new Set<number>()
 
-  function storeItems(feedId: number, parsed: ParsedFeed, first: boolean): number {
+  function storeItems(feedId: number, parsed: ParsedFeed): number {
     const at = now()
     const known = knownGuids(db, feedId)
+    // Nothing stored yet means this is the feed's first batch, whether or not earlier fetches failed.
+    const first = known.size === 0
     const seen = new Set<string>()
     const fresh = parsed.items.filter((item) => {
       if (known.has(item.guid) || seen.has(item.guid)) return false
@@ -226,7 +237,14 @@ export function createFeedService(options: FeedServiceOptions) {
     } catch {
       // No picture is an ordinary outcome: the article is simply shown without one.
     }
-    if (picture) writeFileSync(join(thumbDir, String(id)), picture.data)
+    if (picture) {
+      try {
+        writeFileSync(join(thumbDir, String(id)), picture.data)
+      } catch (error) {
+        log(`Could not store a thumbnail: ${reason(error)}`)
+        picture = null
+      }
+    }
     setThumb(db, id, picture ? THUMB_READY : THUMB_NONE, picture?.type ?? null, picture ? imageUrl : null)
     announceSoon()
   }
@@ -237,31 +255,33 @@ export function createFeedService(options: FeedServiceOptions) {
 
   // --- fetching -------------------------------------------------------------------
 
-  async function fetchFeed(url: string, headers: Record<string, string> = {}) {
-    return get(net, url, { maxBytes: FEED_BYTES, allowPrivate: true, headers: { accept: FEED_ACCEPT, ...headers } })
+  /** `allowPrivate` is for addresses the user gave: only those may be on the home network. */
+  async function fetchFeed(url: string, allowPrivate: boolean, headers: Record<string, string> = {}) {
+    return get(net, url, { maxBytes: FEED_BYTES, allowPrivate, headers: { accept: FEED_ACCEPT, ...headers } })
   }
 
   /** Finds the feed behind an address, which may be the feed itself or a web page that links to one. */
-  async function discover(address: string): Promise<{ url: string; parsed: ParsedFeed }> {
+  async function discover(address: string): Promise<{ url: string; parsed: ParsedFeed; lan: boolean }> {
     let res
     try {
-      res = await fetchFeed(address)
+      res = await fetchFeed(address, true)
     } catch (error) {
       throw new FeedProblem(error instanceof FetchError ? `Could not open that address: ${error.message}.` : 'Could not open that address.')
     }
     if (res.status >= 400) throw new FeedProblem(`${new URL(address).hostname} answered with error ${res.status}.`)
     const body = decodeText(res.body, res.headers.get('content-type'))
     const direct = parseFeed(body, res.url)
-    if (direct) return { url: address, parsed: direct }
+    if (direct) return { url: address, parsed: direct, lan: res.private }
 
     const linked = findFeedLinks(body, res.url)
     const candidates = linked.length > 0 ? linked.slice(0, 3) : GUESSES.map((path) => new URL(path, res.url).href)
     for (const candidate of candidates) {
       try {
-        const attempt = await fetchFeed(candidate)
+        // A page may point at any address. Only one on the machine the user named may be on the home network.
+        const attempt = await fetchFeed(candidate, new URL(candidate).host === new URL(res.url).host)
         if (attempt.status !== 200) continue
         const parsed = parseFeed(decodeText(attempt.body, attempt.headers.get('content-type')), attempt.url)
-        if (parsed) return { url: candidate, parsed }
+        if (parsed) return { url: candidate, parsed, lan: attempt.private }
       } catch {
         // Try the next candidate.
       }
@@ -270,14 +290,12 @@ export function createFeedService(options: FeedServiceOptions) {
   }
 
   async function refresh(row: FeedRow): Promise<void> {
-    if (fetching.has(row.id)) return
-    fetching.add(row.id)
-    const first = row.fetched_at === null
     try {
       const conditional: Record<string, string> = {}
       if (row.etag) conditional['if-none-match'] = row.etag
       if (row.last_modified) conditional['if-modified-since'] = row.last_modified
-      const res = await fetchFeed(row.url, conditional)
+      // A feed known to be on the internet stays there, even if its name later points at the home network.
+      const res = await fetchFeed(row.url, row.lan !== 0, conditional)
       if (res.status === 304) {
         recordFetch(db, row.id, { at: now(), error: null })
       } else if (res.status !== 200) {
@@ -287,7 +305,8 @@ export function createFeedService(options: FeedServiceOptions) {
         if (!parsed) {
           recordFetch(db, row.id, { at: now(), error: 'the address no longer returns a feed' })
         } else {
-          const added = feedRow(db, row.id) ? storeItems(row.id, parsed, first) : 0
+          const added = feedRow(db, row.id) ? storeItems(row.id, parsed) : 0
+          if (row.lan === null) setFeedLan(db, row.id, res.private)
           recordFetch(db, row.id, {
             at: now(),
             error: null,
@@ -309,7 +328,10 @@ export function createFeedService(options: FeedServiceOptions) {
 
   function refreshWhere(due: (row: FeedRow) => boolean): number {
     const rows = feedRows(db).filter((row) => due(row) && !fetching.has(row.id))
-    for (const row of rows) fetches.add(() => refresh(row))
+    for (const row of rows) {
+      fetching.add(row.id)
+      fetches.add(() => refresh(row))
+    }
     return rows.length
   }
 
@@ -330,8 +352,8 @@ export function createFeedService(options: FeedServiceOptions) {
       const found = await discover(address)
       const same = findFeedByUrl(db, found.url)
       if (same) return { feed: same, added: false }
-      const id = insertFeed(db, { url: found.url, title: found.parsed.title || new URL(found.url).hostname, siteUrl: found.parsed.siteUrl })
-      storeItems(id, found.parsed, true)
+      const id = insertFeed(db, { url: found.url, title: found.parsed.title || new URL(found.url).hostname, siteUrl: found.parsed.siteUrl, lan: found.lan })
+      storeItems(id, found.parsed)
       recordFetch(db, id, { at: now(), error: null })
       announceNow()
       return { feed: getFeed(db, id)!, added: true }
@@ -376,7 +398,7 @@ export function createFeedService(options: FeedServiceOptions) {
 
     /** One page of what changed for devices after `since`. */
     page(since: number): { articles: ArticleOut[]; next: number; more: boolean } {
-      const { articles, next, more } = articlesPage(db, since, PAGE_SIZE)
+      const { articles, next, more } = articlesPage(db, since, PAGE_SIZE, now())
       const out = (row: ArticleRow): ArticleOut => ({
         id: row.id,
         feedId: row.feed_id,
@@ -430,10 +452,18 @@ export function createFeedService(options: FeedServiceOptions) {
     /** Starts the half-hourly polling and the clearing out of old articles. */
     start(): void {
       for (const id of pendingThumbIds(db, 300)) thumbs.add(() => findThumb(id))
-      const poll = () => refreshWhere((row) => row.fetched_at === null || row.fetched_at <= now() - POLL_EVERY)
+      const safely = (work: () => void) => () => {
+        try {
+          work()
+        } catch (error) {
+          jobFailed(error)
+        }
+      }
+      const poll = safely(() => refreshWhere((row) => row.fetched_at === null || row.fetched_at <= now() - POLL_EVERY))
+      const tidy = safely(purge)
       poll()
-      purge()
-      timers = [setInterval(poll, MINUTE), setInterval(purge, PURGE_EVERY)]
+      tidy()
+      timers = [setInterval(poll, MINUTE), setInterval(tidy, PURGE_EVERY)]
       for (const timer of timers) timer.unref()
     },
 

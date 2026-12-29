@@ -1,4 +1,4 @@
-import { ARTICLE_WINDOW, READ_KEPT_MS, UNREAD_KEPT_MS } from '../../shared/limits.ts'
+import { ARTICLE_WINDOW, READ_KEPT_MS, UNREAD_KEPT_MS, isHeld } from '../../shared/limits.ts'
 import type { ArticlesResponse, FeedInfo } from '../../shared/protocol.ts'
 import type { Fetch } from '../sync/engine.ts'
 import type { ArticleMeta, LocalDb } from '../sync/localDb.ts'
@@ -10,7 +10,7 @@ import type { ArticleMeta, LocalDb } from '../sync/localDb.ts'
  */
 
 /** What the user has done with an article. */
-export type Mark = { read: boolean; saved: boolean; readAt: number }
+export type Mark = { read: boolean; saved: boolean; readAt: number; savedAt: number }
 
 export type ArticleSyncOutcome = {
   /** True when the device's copy changed. */
@@ -83,20 +83,26 @@ export async function dropArticles(db: LocalDb, ids: number[]): Promise<void> {
   await tx.done
 }
 
+/** Newest first. An article's date is when it was published, never later than when it arrived. */
+export function newestFirst(a: ArticleMeta, b: ArticleMeta): number {
+  return b.publishedAt - a.publishedAt || b.id - a.id
+}
+
 /**
  * Which articles this device should let go of, by the same rules the server uses:
- * saved ones stay; read ones go 30 days after reading; anything goes 90 days after it
- * arrived; and of what is left only the newest ARTICLE_WINDOW are kept.
+ * saved ones stay, as do ones un-saved in the last 30 days; read ones go 30 days after
+ * reading; anything goes 90 days after it arrived; and of what is left only the newest
+ * ARTICLE_WINDOW are kept.
  */
 export function chooseDoomed(articles: ArticleMeta[], marks: Map<number, Mark>, now: number): number[] {
   const doomed: number[] = []
-  const rest: number[] = []
+  const rest: ArticleMeta[] = []
   for (const article of articles) {
     const mark = marks.get(article.id)
-    if (mark?.saved) continue
+    if (mark && isHeld(mark.saved, mark.savedAt, now)) continue
     if ((mark?.read && mark.readAt < now - READ_KEPT_MS) || article.fetchedAt < now - UNREAD_KEPT_MS) doomed.push(article.id)
-    else rest.push(article.id)
+    else rest.push(article)
   }
-  rest.sort((a, b) => b - a)
-  return [...doomed, ...rest.slice(ARTICLE_WINDOW)]
+  rest.sort(newestFirst)
+  return [...doomed, ...rest.slice(ARTICLE_WINDOW).map((article) => article.id)]
 }

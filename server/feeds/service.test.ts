@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import sharp from 'sharp'
@@ -370,7 +370,8 @@ test('OPML import subscribes to what is new and fetches in the background; expor
     <outline text="Kernel" xmlUrl="https://kernel.example/feed.xml"/>
     <outline text="Slow" xmlUrl="https://slow.example/atom.xml"/>
     <outline text="Dead" xmlUrl="https://dead.example/rss"/></outline></body></opml>`
-  const res = await app.request('/api/opml', { method: 'POST', body: opml })
+  const asXml = { 'content-type': 'text/xml' }
+  const res = await app.request('/api/opml', { method: 'POST', headers: asXml, body: opml })
   assert.deepEqual(await res.json(), { added: 2, existing: 1 })
   await feeds.idle()
   const list = feeds.listFeeds()
@@ -378,7 +379,7 @@ test('OPML import subscribes to what is new and fetches in the background; expor
   assert.equal(list[0]!.error, 'could not reach dead.example')
   assert.equal(feeds.page(0).articles.length, 2)
 
-  const empty = await app.request('/api/opml', { method: 'POST', body: '<opml><body/></opml>' })
+  const empty = await app.request('/api/opml', { method: 'POST', headers: asXml, body: '<opml><body/></opml>' })
   assert.equal(empty.status, 400)
   assert.deepEqual(await empty.json(), { error: 'No feeds found in that file.' })
 
@@ -397,4 +398,141 @@ test('the app is told when articles change', async (t) => {
   await feeds.idle()
   assert.ok(heard.length >= 1)
   assert.equal(heard.at(-1), feeds.rev())
+})
+
+test('a feed whose first fetches fail still takes only the newest once it answers', async (t) => {
+  let now = T0
+  let up = false
+  const items: Item[] = Array.from({ length: 70 }, (_, i) => ({ id: `old-${i}`, date: T0 - (i + 1) * DAY, link: null }))
+  const { net } = fakeNet({ 'https://kernel.example/feed.xml': () => (up ? new Response(rss(items)) : new Response('busy', { status: 503 })) })
+  const { feeds } = testServer(t, { net, now: () => now })
+  feeds.importOpml('<opml><body><outline text="Kernel" xmlUrl="https://kernel.example/feed.xml"/></body></opml>')
+  await feeds.idle()
+  assert.equal(feeds.listFeeds()[0]!.error, 'the site answered with error 503')
+
+  up = true
+  now += 31 * 60_000
+  feeds.refreshAll()
+  await feeds.idle()
+  assert.equal(feeds.page(0).articles.length, 40)
+})
+
+test('feed:// addresses work, and a feed is never queued twice', async (t) => {
+  const { net, asked } = fakeNet({ 'https://kernel.example/feed.xml': xml(rss([{ id: 'a', link: null }])) })
+  const { feeds } = testServer(t, { net, now: () => T0 })
+  assert.equal((await feeds.addFeed('feed://kernel.example/feed.xml')).feed.url, 'https://kernel.example/feed.xml')
+  assert.equal((await feeds.addFeed('feed:https://kernel.example/feed.xml')).added, false)
+  asked.length = 0
+  assert.equal(feeds.refreshAll(), 1)
+  assert.equal(feeds.refreshAll(), 0, 'already waiting to be fetched')
+  await feeds.idle()
+  assert.equal(asked.length, 1)
+})
+
+test('only an address the user gave may be on the home network, and only directly', async (t) => {
+  const addresses: Record<string, string> = { 'nas.lan': '192.168.1.20' }
+  const moved = (to: string) => () => new Response(null, { status: 302, headers: { location: to } })
+  const page = (href: string) => () =>
+    new Response(`<html><head><link rel="alternate" type="application/rss+xml" href="${href}"></head></html>`, { headers: { 'content-type': 'text/html' } })
+  const { net, asked } = fakeNet(
+    {
+      'http://nas.lan/feed.xml': xml(rss([{ id: 'n', link: null }], 'Home Server')),
+      'http://nas.lan/': page('/feed.xml'),
+      'https://sneaky.example/feed': moved('http://nas.lan/feed.xml'),
+      'https://pointer.example/': page('http://nas.lan/feed.xml'),
+      'https://kernel.example/feed.xml': xml(rss([{ id: 'a', link: null }])),
+    },
+    addresses,
+  )
+  let now = T0
+  const { feeds } = testServer(t, { net, now: () => now })
+
+  await assert.rejects(feeds.addFeed('https://sneaky.example/feed'), /nas\.lan is on a private network/, 'a public address may not redirect inwards')
+  await assert.rejects(feeds.addFeed('https://pointer.example/'), /No feed found/, 'nor may a public page point inwards')
+  assert.ok(!asked.some((url) => url.startsWith('http://nas.lan/')))
+
+  assert.equal((await feeds.addFeed('http://nas.lan/')).feed.title, 'Home Server', 'typed by the user, with its own feed link')
+  await feeds.addFeed('https://kernel.example/feed.xml')
+
+  // Later the public feed's name starts pointing at the home network.
+  addresses['kernel.example'] = '10.0.0.5'
+  asked.length = 0
+  now += 31 * 60_000
+  feeds.refreshAll()
+  await feeds.idle()
+  const byTitle = Object.fromEntries(feeds.listFeeds().map((feed) => [feed.title, feed.error]))
+  assert.deepEqual(byTitle, { 'Home Server': null, 'Kernel Notes': 'kernel.example is on a private network' })
+  assert.deepEqual(asked, ['http://nas.lan/feed.xml'])
+})
+
+test('the newest 500 are the newest by date, whatever order the feeds were added in', async (t) => {
+  // One feed with today's news, added first, then thirteen with only old posts: 560 articles in all.
+  const pages: Record<string, () => Response> = {}
+  const feedItems = (feed: number): Item[] =>
+    Array.from({ length: 40 }, (_, i) => ({ id: `${feed}-${i}`, link: null, date: feed === 0 ? T0 - i * 60_000 : T0 - (100 + feed) * DAY - i * 60_000 }))
+  for (let feed = 0; feed <= 13; feed++) pages[`https://f${feed}.example/rss`] = () => new Response(rss(feedItems(feed), `Feed ${feed}`))
+  const { feeds } = testServer(t, { net: fakeNet(pages).net, now: () => T0 })
+  const ids: number[] = []
+  for (let feed = 0; feed <= 13; feed++) ids.push((await feeds.addFeed(`https://f${feed}.example/rss`)).feed.id)
+
+  const download = (since: number) => {
+    const got = []
+    for (;;) {
+      const page = feeds.page(since)
+      got.push(...page.articles)
+      since = page.next
+      if (!page.more) return { got, cursor: since }
+    }
+  }
+  const first = download(0)
+  const perFeed = (feed: number) => first.got.filter((a) => a.feedId === ids[feed]).length
+  assert.equal(first.got.length, 500)
+  assert.equal(perFeed(0), 40, 'today’s articles arrived first and are all there')
+  assert.deepEqual([perFeed(11), perFeed(12), perFeed(13)], [40, 20, 0], 'what is left out is what was published earliest')
+
+  // Removing a feed lets 40 older articles move up. A device already level must still get them.
+  feeds.removeFeed(ids[1]!)
+  const moved = download(first.cursor).got
+  assert.equal(moved.length, 40)
+  assert.deepEqual([moved.filter((a) => a.feedId === ids[12]).length, moved.filter((a) => a.feedId === ids[13]).length], [20, 20])
+  assert.equal(download(0).got.length, 500)
+})
+
+test('an old article un-saved by a slip stays for 30 days, on the server and for other devices', async (t) => {
+  let now = T0
+  const { net } = fakeNet({ 'https://kernel.example/feed.xml': () => new Response(rss([{ id: 'keeper', link: null }])) })
+  const { feeds, db } = testServer(t, { net, now: () => now })
+  await feeds.addFeed('https://kernel.example/feed.xml')
+  const id = String(feeds.page(0).articles[0]!.id)
+  const mark = (at: number, fields: Op['fields']): Op => ({ collection: 'articleState', id, ts: stamp(at), fields })
+  applyOps(db, [mark(T0, { read: true, saved: true })])
+
+  now = T0 + 200 * DAY
+  feeds.purge()
+  assert.equal(feeds.page(0).articles.length, 1, 'saved: kept however old')
+
+  applyOps(db, [mark(now, { saved: false })])
+  now += DAY
+  feeds.purge()
+  assert.equal(feeds.page(0).articles.length, 1, 'un-saved yesterday: still here')
+  applyOps(db, [mark(now, { saved: true })])
+
+  applyOps(db, [mark(now + 1, { saved: false })])
+  now += 31 * DAY
+  feeds.purge()
+  assert.equal(feeds.page(0).articles.length, 0, 'un-saved for good: cleared out after 30 days')
+})
+
+test('a thumbnail that cannot be stored costs the picture, not the server', async (t) => {
+  const { net } = fakeNet({
+    'https://kernel.example/feed.xml': xml(rss([{ id: 'a', link: null, extra: '<media:thumbnail url="https://cdn.example/a.jpg"/>' }])),
+    'https://cdn.example/a.jpg': jpeg(await photo()),
+  })
+  const { feeds, dir } = testServer(t, { net, now: () => T0 })
+  // A file where the thumbnail folder should be makes every write there fail.
+  rmSync(join(dir, 'thumbs'), { recursive: true })
+  writeFileSync(join(dir, 'thumbs'), '')
+  await feeds.addFeed('https://kernel.example/feed.xml')
+  await feeds.idle()
+  assert.equal(feeds.page(0).articles[0]!.thumb, false)
 })

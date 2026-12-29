@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import { BACKUPS_KEPT, createBackups } from './backup.ts'
+import { BACKUPS_KEPT, createBackups, renewIfRestored } from './backup.ts'
+import { openDb } from './db.ts'
+import { getEpoch } from './records.ts'
 import { applyOps } from './records.ts'
 import { testServer } from './testing.ts'
 
@@ -38,4 +41,27 @@ test('one copy a day is made, it holds the data, and only the newest seven are k
   assert.equal(kept.at(-1), 'void-2027-01-07.db')
   assert.ok(!existsSync(join(dir, 'backups', 'void-2026-12-29.db')))
   assert.deepEqual(readdirSync(join(dir, 'backups')).filter((name) => name.endsWith('.partial')), [])
+})
+
+test('a database put back from a backup gets a new epoch; an ordinary restart does not', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'void-restore-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  let db = openDb(dir)
+  assert.equal(renewIfRestored(db, dir), false, 'a first start')
+  const epoch = getEpoch(db)
+  assert.equal(createBackups({ db, dataDir: dir, now: () => START }).runIfDue(), 'void-2026-12-29.db')
+  db.close()
+
+  db = openDb(dir)
+  assert.equal(renewIfRestored(db, dir), false, 'the same database, started again')
+  assert.equal(getEpoch(db), epoch)
+  db.close()
+
+  for (const leftover of ['void.db-wal', 'void.db-shm']) rmSync(join(dir, leftover), { force: true })
+  copyFileSync(join(dir, 'backups', 'void-2026-12-29.db'), join(dir, 'void.db'))
+  db = openDb(dir)
+  assert.equal(renewIfRestored(db, dir), true)
+  assert.notEqual(getEpoch(db), epoch, 'devices will start over against it')
+  assert.equal(renewIfRestored(db, dir), false, 'and from then on it is the running database')
+  db.close()
 })

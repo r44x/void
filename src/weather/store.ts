@@ -21,7 +21,10 @@ function toPlaces(records: SyncRecord[]): Place[] {
 
 export function usePlaces(): Place[] {
   const records = useCollection('places')
-  return useMemo(() => toPlaces(records), [records])
+  const places = useMemo(() => toPlaces(records), [records])
+  // A place removed on another device leaves its forecast behind on this one.
+  useEffect(() => forgetForecastsExcept(new Set(places.map((place) => place.id))), [places])
+  return places
 }
 
 export function addPlace(found: FoundPlace): string {
@@ -32,8 +35,6 @@ export function addPlace(found: FoundPlace): string {
 
 export function removePlace(id: string): void {
   write('places', id, { deleted: true })
-  localStorage.removeItem(CACHE + id)
-  entries.delete(id)
 }
 
 // ---- which place this device is looking at ----
@@ -42,11 +43,21 @@ const CHOSEN = 'void.place'
 
 /** The place shown on this device: the one last chosen here, or else the first. */
 export function useChosenPlace(places: Place[]): [Place | undefined, (id: string) => void] {
-  const [chosen, setChosen] = useState(() => localStorage.getItem(CHOSEN))
+  const [chosen, setChosen] = useState(() => {
+    try {
+      return localStorage.getItem(CHOSEN)
+    } catch {
+      return null
+    }
+  })
   const place = places.find((candidate) => candidate.id === chosen) ?? places[0]
   const choose = (id: string) => {
-    localStorage.setItem(CHOSEN, id)
     setChosen(id)
+    try {
+      localStorage.setItem(CHOSEN, id)
+    } catch {
+      // Storage is full or switched off: the choice holds until the page is closed.
+    }
   }
   return [place, choose]
 }
@@ -59,6 +70,18 @@ const CACHE = 'void.forecast.'
 const FRESH_FOR = 15 * 60_000
 const entries = new Map<string, ForecastState>()
 const listeners = new Set<() => void>()
+
+function forgetForecastsExcept(kept: Set<string>): void {
+  for (const id of entries.keys()) {
+    if (!kept.has(id)) entries.delete(id)
+  }
+  try {
+    const stale = Object.keys(localStorage).filter((key) => key.startsWith(CACHE) && !kept.has(key.slice(CACHE.length)))
+    for (const key of stale) localStorage.removeItem(key)
+  } catch {
+    // Storage is switched off: nothing was kept, so there is nothing to forget.
+  }
+}
 
 function cached(id: string): Forecast | null {
   try {
