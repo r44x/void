@@ -96,7 +96,7 @@ function Todos() {
   if (!main) {
     return (
       <section className="home-todos">
-        <h2>Todos</h2>
+        <h2>Lists</h2>
         <p className="dim">No lists yet</p>
         <p>
           <Link className="action" to="/todos">

@@ -126,7 +126,7 @@ export function StatusView() {
               download OPML
             </a>
           </Row>
-          <Row label="your todos">
+          <Row label="your lists">
             <a className="action" href="/api/export/todos.json" download="void-todos.json">
               download JSON
             </a>

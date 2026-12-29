@@ -9,10 +9,11 @@ import { WeatherView } from './views/WeatherView.tsx'
 
 type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status'
 
-const TABS: { id: View; path: string }[] = [
-  { id: 'home', path: '/' },
-  { id: 'feeds', path: '/feeds' },
-  { id: 'todos', path: '/todos' },
+// The lists live at /todos, as they always have, but the tab reads "lists".
+const TABS: { id: View; path: string; label: string }[] = [
+  { id: 'home', path: '/', label: 'home' },
+  { id: 'feeds', path: '/feeds', label: 'feeds' },
+  { id: 'todos', path: '/todos', label: 'lists' },
 ]
 
 function viewFromPath(path: string): View {
@@ -32,9 +33,9 @@ export function App() {
   const path = usePath()
   const view = viewFromPath(path)
 
-  const tabs = TABS.map(({ id, path: to }) => (
+  const tabs = TABS.map(({ id, path: to, label }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
-      {id}
+      {label}
     </Link>
   ))
 

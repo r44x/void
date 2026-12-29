@@ -1,10 +1,10 @@
 # VOID
 
-A personal home page: weather, an RSS reader and plain todo lists. It runs on a home server, installs on a phone as an app and keeps working offline.
+A personal home page: weather, an RSS reader and plain task lists. It runs on a home server, installs on a phone as an app and keeps working offline.
 
-- **Home** shows the weather and the main todo list. On a large screen the newest unread headlines sit between them.
+- **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them.
 - **Feeds** is an RSS and Atom reader: one stream, newest first, with pictures, read and saved marks, and OPML import and export.
-- **Todos** are plain checklists that can be reordered by dragging.
+- **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging.
 
 Everything keeps working offline and catches up when the server is back in reach.
 

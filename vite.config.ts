@@ -23,7 +23,7 @@ export default defineConfig({
         id: '/',
         name: 'VOID',
         short_name: 'VOID',
-        description: 'Weather, feeds and todo lists on your own server.',
+        description: 'Weather, feeds and task lists on your own server.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
