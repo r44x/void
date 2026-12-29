@@ -74,11 +74,16 @@ jobs:
         run: |
           docker restart void
           for attempt in $(seq 1 60); do
-            count=$(curl -fsS localhost:8080/api/articles | jq '.articles | length') && break
+            if curl -fsS -o articles.json localhost:8080/api/articles; then
+              count=$(jq '.articles | length' articles.json)
+              echo "Articles after restart: $count"
+              [ "$count" -gt 0 ] && exit 0
+              exit 1
+            fi
             sleep 2
           done
-          echo "Articles after restart: $count"
-          [ "${count:-0}" -gt 0 ]
+          echo "The server did not come back" >&2
+          exit 1
 
       - name: Server log
         if: always()
