@@ -2,15 +2,24 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
   type Modifier,
 } from '@dnd-kit/core'
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  horizontalListSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useState, type FormEvent } from 'react'
+import { useMediaQuery } from '../hooks.ts'
 import { Link, navigate } from '../router.tsx'
 import {
   clearCompleted,
@@ -33,6 +42,9 @@ import { AddTodo, InlineEdit } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
+/** Dragging only ever moves a row up or down. */
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+
 export function TodosView({ listId }: { listId?: string }) {
   const lists = useLists()
   const todosByList = useTodosByList()
@@ -41,15 +53,7 @@ export function TodosView({ listId }: { listId?: string }) {
 
   return (
     <div className="todos">
-      <nav className="lists" aria-label="Lists">
-        {lists.map((list) => (
-          <Link key={list.id} to={`/todos/${list.id}`} replace aria-current={list.id === selected?.id ? 'page' : undefined}>
-            <span className="list-name">{list.name}</span>
-            <span className="count">{(todosByList.get(list.id) ?? NO_TODOS).filter((todo) => !todo.done).length}</span>
-          </Link>
-        ))}
-        <NewList />
-      </nav>
+      <ListTabs lists={lists} selectedId={selected?.id} todosByList={todosByList} />
 
       {selected ? (
         <ListPanel
@@ -63,6 +67,77 @@ export function TodosView({ listId }: { listId?: string }) {
       ) : (
         <p className="dim empty">No lists yet. Name your first one to begin.</p>
       )}
+    </div>
+  )
+}
+
+/** Dragging a list only ever moves it along the row (phone) or the column (wider screens). */
+const alongRow: Modifier = ({ transform }) => ({ ...transform, y: 0 })
+
+/**
+ * The lists, as tabs that can be dragged into a new order: straight away with a mouse,
+ * after a short hold with a finger, so that a moving finger still scrolls the row.
+ */
+function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedId?: string; todosByList: Map<string, Todo[]> }) {
+  const column = useMediaQuery('(min-width: 768px)')
+  const [sorting, setSorting] = useState(false)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  )
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setSorting(false)
+    if (!over || active.id === over.id) return
+    const toIndex = lists.findIndex((list) => list.id === over.id)
+    if (toIndex >= 0) moveList(String(active.id), toIndex)
+  }
+  return (
+    <nav className={sorting ? 'lists sorting' : 'lists'} aria-label="Lists">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[column ? verticalOnly : alongRow]}
+        onDragStart={() => setSorting(true)}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setSorting(false)}
+      >
+        <SortableContext items={lists.map((list) => list.id)} strategy={column ? verticalListSortingStrategy : horizontalListSortingStrategy}>
+          {lists.map((list) => (
+            <ListTab
+              key={list.id}
+              list={list}
+              current={list.id === selectedId}
+              open={(todosByList.get(list.id) ?? NO_TODOS).filter((todo) => !todo.done).length}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+      <NewList />
+    </nav>
+  )
+}
+
+function ListTab({ list, current, open }: { list: List; current: boolean; open: number }) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: list.id })
+  return (
+    <div
+      ref={setNodeRef}
+      className={isDragging ? 'list-tab dragging' : 'list-tab'}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...listeners}
+      // A held finger is the start of a drag here, not a request for the link menu.
+      onContextMenu={(event) => {
+        if ((event.nativeEvent as PointerEvent).pointerType !== 'mouse') event.preventDefault()
+      }}
+    >
+      {/* Not draggable in the browser's own sense, which would cut our drag short. */}
+      <Link to={`/todos/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
+        <span className="list-name">{list.name}</span>
+        <span className="count">{open}</span>
+      </Link>
+      <span className="grip dim" aria-hidden="true">
+        ::
+      </span>
     </div>
   )
 }
@@ -130,10 +205,10 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
           rename
         </button>
         {isMain ? (
-          <span className="ok">main list</span>
+          <span className="ok">shown on home</span>
         ) : (
           <button type="button" onClick={() => pinList(list.id)}>
-            set as main
+            show on home
           </button>
         )}
         {index > 0 && (
@@ -172,9 +247,6 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
     </section>
   )
 }
-
-/** Dragging only ever moves a row up or down. */
-const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
 
 function SortableTodos({ listId, todos }: { listId: string; todos: Todo[] }) {
   const sensors = useSensors(

@@ -12,16 +12,25 @@ export function byPosition(a: Positioned, b: Positioned): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** A position after the last item. */
+/**
+ * A position after the last item. Positions arrive from other devices as plain text, so the
+ * last one may not be a key this scheme can count on from; anything longer still sorts after it.
+ */
 export function positionAtEnd(sorted: Positioned[]): string {
-  return generateKeyBetween(sorted.at(-1)?.position ?? null, null)
+  const last = sorted.at(-1)?.position ?? null
+  try {
+    return generateKeyBetween(last, null)
+  } catch {
+    return `${last}V`
+  }
 }
 
 /**
  * The position writes needed to move `id` to `toIndex` in the sorted list.
  * Usually one write. If two neighbours share a position (two devices added items
  * at the same spot while offline) there is no room between them, and the whole
- * list is given fresh positions in the new order.
+ * list is given fresh positions in the new order. The same happens when a
+ * neighbour's position is not a key this scheme can place something next to.
  */
 export function planMove(sorted: Positioned[], id: string, toIndex: number): Positioned[] {
   const others = sorted.filter((item) => item.id !== id)
@@ -31,7 +40,11 @@ export function planMove(sorted: Positioned[], id: string, toIndex: number): Pos
   const before = others[index - 1]?.position ?? null
   const after = others[index]?.position ?? null
   if (before === null || after === null || before < after) {
-    return [{ id, position: generateKeyBetween(before, after) }]
+    try {
+      return [{ id, position: generateKeyBetween(before, after) }]
+    } catch {
+      // Fall through and give every item a fresh position.
+    }
   }
   const order = [...others.slice(0, index).map((item) => item.id), id, ...others.slice(index).map((item) => item.id)]
   const fresh = generateNKeysBetween(null, null, order.length)

@@ -428,13 +428,41 @@ main.view-todos {
   border-bottom: 1px solid var(--rule);
 }
 
-.lists a {
+.list-tab {
   flex: none;
   display: flex;
   align-items: center;
+  background: var(--bg);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.list-tab.dragging {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--rule);
+}
+
+/* While a list is being dragged, letting go must not count as pressing its link. */
+.lists.sorting a {
+  pointer-events: none;
+}
+
+.lists a {
+  flex: 1;
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
   min-height: 44px;
   color: var(--dim);
+}
+
+/* The grip shows only where the lists stand in a column and there is room for it. */
+.grip {
+  display: none;
 }
 
 .lists a[aria-current='page'] {
@@ -504,6 +532,22 @@ main.view-todos {
 
   .lists a {
     justify-content: space-between;
+  }
+
+  .list-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .grip {
+    display: block;
+    flex: none;
+    width: 32px;
+    line-height: 44px;
+    text-align: right;
+    letter-spacing: 0.1em;
+    cursor: grab;
   }
 
   .new-list input {
@@ -1151,11 +1195,17 @@ main.view-weather {
   border-top: 1px solid var(--rule);
 }
 
-.others a {
+.others button {
   display: block;
   min-width: 0;
   height: 44px;
   padding-top: 8px;
+  text-align: left;
+}
+
+.others button[aria-pressed='true'] .other-name {
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .other-name {
@@ -1196,11 +1246,12 @@ main.view-weather {
     border-top: 0;
   }
 
-  .others a {
+  .others button {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 16px;
+    width: 100%;
     padding-top: 0;
   }
 

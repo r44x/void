@@ -6,7 +6,7 @@ import { formatAge } from '../format.ts'
 import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
-import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
+import { pinList, setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
 import { AddTodo } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
@@ -108,7 +108,6 @@ function Todos() {
   }
 
   const todos = todosByList.get(main.id) ?? []
-  const others = lists.filter((list) => list.id !== main.id)
 
   return (
     <section className="home-todos">
@@ -131,20 +130,21 @@ function Todos() {
       </ul>
       <AddTodo listId={main.id} />
 
-      {others.length > 0 && (
+      {/* Every list keeps its place here, so the one to press is always where it was. */}
+      {lists.length > 1 && (
         <>
-          <h2 className="sub others-head">Other lists</h2>
-          <nav className="others" aria-label="Other lists">
-            {others.map((list) => (
-              <Link key={list.id} to={`/todos/${list.id}`}>
+          <h2 className="sub others-head">Lists</h2>
+          <div className="others" role="group" aria-label="List shown on Home">
+            {lists.map((list) => (
+              <button key={list.id} type="button" aria-pressed={list.id === main.id} onClick={() => pinList(list.id)}>
                 <span className="other-name">{list.name}</span>
                 <span className="other-count">
                   {openCount(list.id)}
                   <span className="other-open"> open</span>
                 </span>
-              </Link>
+              </button>
             ))}
-          </nav>
+          </div>
         </>
       )}
     </section>

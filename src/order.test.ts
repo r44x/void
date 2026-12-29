@@ -59,3 +59,19 @@ test('neighbours with the same position get the whole list re-spaced, in the ask
   assert.deepEqual(apply(items, changes), ['a', 'b', 'd', 'c'])
   assert.equal(new Set(apply(items, changes)).size, 4)
 })
+
+test('positions that are not real keys still take moves and new items', () => {
+  const items: Positioned[] = [
+    { id: 'a', position: 'a0' },
+    { id: 'b', position: 'b1' },
+    { id: 'c', position: 'b2' },
+    { id: 'd', position: 'b3' },
+  ]
+  const changes = planMove(items, 'a', 2)
+  assert.deepEqual(apply(items, changes), ['b', 'c', 'a', 'd'])
+  assert.deepEqual(apply(items, planMove(items, 'd', 0)), ['d', 'a', 'b', 'c'])
+
+  const added = [...items, { id: 'e', position: positionAtEnd(items) }]
+  assert.deepEqual(apply(added, []), ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(apply(added, planMove(added, 'e', 1)), ['a', 'e', 'b', 'c', 'd'])
+})
