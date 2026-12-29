@@ -18,8 +18,8 @@ type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status' | 'settings'
 // The lists live at /todos, as they always have, but the tab reads "lists".
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
   { id: 'home', path: '/', label: 'home', icon: 'home' },
-  { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'rss' },
-  { id: 'todos', path: '/todos', label: 'lists', icon: 'list-box' },
+  { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'feeds' },
+  { id: 'todos', path: '/todos', label: 'lists', icon: 'lists' },
 ]
 
 function viewFromPath(path: string): View {
@@ -86,7 +86,7 @@ export function App() {
           </Link>
         </p>
         <Link className="top-settings" to="/settings" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined}>
-          <Icon name="sliders" />
+          <Icon name="settings" />
         </Link>
       </header>
 

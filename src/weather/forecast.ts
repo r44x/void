@@ -187,9 +187,9 @@ export const sky = (code: number): string => SKIES[code]?.[0] ?? 'Unknown'
 /** One word for tight rows: "cloud" */
 export const skyWord = (code: number): string => SKIES[code]?.[1] ?? '—'
 
-export type SkyIcon = 'sun' | 'moon' | 'cloud-sun' | 'cloud-moon' | 'cloud' | 'waves' | 'rain' | 'snowflake' | 'zap'
+export type SkyIcon = 'sun' | 'moon' | 'cloud-sun' | 'cloud-moon' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
 
-const SKY_ICONS: Record<SkyKind, SkyIcon> = { clear: 'sun', partly: 'cloud-sun', cloud: 'cloud', fog: 'waves', rain: 'rain', snow: 'snowflake', storm: 'zap' }
+const SKY_ICONS: Record<SkyKind, SkyIcon> = { clear: 'sun', partly: 'cloud-sun', cloud: 'cloud', fog: 'fog', rain: 'rain', snow: 'snow', storm: 'storm' }
 
 /** The icon for a sky, or null for a code we do not know. After dark a clear sky shows the moon, not the sun. */
 export function skyIcon(code: number, night = false): SkyIcon | null {

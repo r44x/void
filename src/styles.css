@@ -450,7 +450,7 @@ section h2 > :where(:not(:first-child)) {
 
 /* ---- icons ---- */
 
-/* Pixel drawings in the colour of the text around them. */
+/* Drawings in the colour of the text around them, part of each at half strength. */
 .icon {
   flex: none;
   display: inline-block;
