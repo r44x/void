@@ -54,6 +54,16 @@ export function useTodosByList(): Map<string, Todo[]> {
   }, [records])
 }
 
+/** How many tasks are still to do, over all lists. */
+export function useOpenTaskCount(): number {
+  const lists = useLists()
+  const todosByList = useTodosByList()
+  return useMemo(
+    () => lists.reduce((count, list) => count + (todosByList.get(list.id) ?? []).filter((todo) => !todo.done).length, 0),
+    [lists, todosByList],
+  )
+}
+
 /** The list shown on Home: the one the user pinned, or else the first. */
 export function useMainListId(lists: List[]): string | undefined {
   const settings = useCollection('settings')

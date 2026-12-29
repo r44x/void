@@ -1,6 +1,6 @@
 /**
- * How VOID looks, as chosen in Settings: light or dark, the accent colour, the font and how
- * tightly lines are packed. This file only knows the choices and how to put them on a page;
+ * How VOID looks, as chosen in Settings: light or dark, the accent colour, the font, the size
+ * of the text and how tightly lines are packed. This file only knows the choices and how to put them on a page;
  * where they are kept is src/appearanceStore.ts.
  */
 
@@ -38,12 +38,16 @@ export const FONTS = [
 ] as const
 export type FontId = (typeof FONTS)[number]['id']
 
+/** 13, 14 and 15 pixels for interface text; small print and articles grow with it (see styles.css). */
+export const TEXT_SIZES = ['normal', 'large', 'larger'] as const
+export type TextSize = (typeof TEXT_SIZES)[number]
+
 export const DENSITIES = ['compact', 'normal', 'roomy'] as const
 export type Density = (typeof DENSITIES)[number]
 
-export type Appearance = { theme: Theme; accent: AccentId; font: FontId; density: Density }
+export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', density: 'normal' }
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal' }
 
 const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback: T): T =>
   choices.includes(value as T) ? (value as T) : fallback
@@ -57,6 +61,7 @@ export function toAppearance(stored: Partial<Record<keyof Appearance, unknown>>)
     theme: oneOf(THEMES, stored.theme, DEFAULT_APPEARANCE.theme),
     accent: oneOf(ACCENTS.map((accent) => accent.id), stored.accent, DEFAULT_APPEARANCE.accent),
     font: oneOf(FONTS.map((font) => font.id), stored.font, DEFAULT_APPEARANCE.font),
+    textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_APPEARANCE.textSize),
     density: oneOf(DENSITIES, stored.density, DEFAULT_APPEARANCE.density),
   }
 }
@@ -72,6 +77,7 @@ type Root = {
 export function applyAppearance(appearance: Appearance, root: Root): void {
   const set = (name: string, value: string | null) => (value === null ? root.removeAttribute(name) : root.setAttribute(name, value))
   set('data-theme', appearance.theme === 'auto' ? null : appearance.theme)
+  set('data-text-size', appearance.textSize === 'normal' ? null : appearance.textSize)
   set('data-density', appearance.density === 'normal' ? null : appearance.density)
   const accent = ACCENTS.find((candidate) => candidate.id === appearance.accent)!
   root.style.setProperty('--accent-dark', accent.dark)

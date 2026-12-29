@@ -304,7 +304,8 @@ const Row = memo(function Row({ article, feedTitle, read, saved, selected, href,
         <span className="row-title">{article.title}</span>
         <span className="row-meta">
           {saved && <Icon name="bookmark" size={12} label="Saved" className="ok" />}
-          {feedTitle} · {age}
+          {feedTitle && <span className="tag src">{feedTitle}</span>}
+          {age}
         </span>
       </span>
       {article.thumb && !broken && (

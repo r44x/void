@@ -4,11 +4,11 @@ import { useCollection, writeMany } from './sync/store.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
 /**
- * The look is kept as four small settings that sync like everything else, so every device
+ * The look is kept as a few small settings that sync like everything else, so every device
  * follows a change. A copy stays on the device too, so the page is right from its first paint.
  */
 
-const KEYS = ['theme', 'accent', 'font', 'density'] as const
+const KEYS = ['theme', 'accent', 'font', 'textSize', 'density'] as const
 const CACHE_KEY = 'void.appearance'
 
 function fromRecords(records: SyncRecord[]): Appearance {

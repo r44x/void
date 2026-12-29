@@ -107,7 +107,8 @@ function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedI
               key={list.id}
               list={list}
               current={list.id === selectedId}
-              open={(todosByList.get(list.id) ?? NO_TODOS).filter((todo) => !todo.done).length}
+              done={(todosByList.get(list.id) ?? NO_TODOS).filter((todo) => todo.done).length}
+              total={(todosByList.get(list.id) ?? NO_TODOS).length}
             />
           ))}
         </SortableContext>
@@ -117,7 +118,7 @@ function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedI
   )
 }
 
-function ListTab({ list, current, open }: { list: List; current: boolean; open: number }) {
+function ListTab({ list, current, done, total }: { list: List; current: boolean; done: number; total: number }) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: list.id })
   return (
     <div
@@ -133,7 +134,12 @@ function ListTab({ list, current, open }: { list: List; current: boolean; open: 
       {/* Not draggable in the browser's own sense, which would cut our drag short. */}
       <Link to={`/todos/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
         <span className="list-name">{list.name}</span>
-        <span className="count">{open}</span>
+        {/* How far along the list is: "2/6". */}
+        {total > 0 && (
+          <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>
+            {done}/{total}
+          </span>
+        )}
       </Link>
       <span className="grip dim" aria-hidden="true">
         ::
@@ -188,6 +194,7 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
         ) : (
           <span>{list.name}</span>
         )}
+        {isMain && <span className="tag ok">on home</span>}
       </h2>
 
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
@@ -203,9 +210,7 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
         <button type="button" onClick={() => setRenaming(true)}>
           rename
         </button>
-        {isMain ? (
-          <span className="ok">shown on home</span>
-        ) : (
+        {!isMain && (
           <button type="button" onClick={() => pinList(list.id)}>
             show on home
           </button>

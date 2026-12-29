@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FONTS, THEMES, type Appearance } from '../appearance.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
 import { Link } from '../router.tsx'
 
@@ -67,12 +67,19 @@ export function SettingsView() {
             </li>
           ))}
         </ul>
-        <p className="dim hint">Articles keep their own reading font.</p>
+        <p className="dim hint">Articles keep their own reading font. Their text grows with the size chosen below.</p>
       </section>
 
       <section>
-        <h2>Density</h2>
+        <h2>Size and density</h2>
         <dl>
+          <Row label="text">
+            {TEXT_SIZES.map((textSize) => (
+              <Choice key={textSize} chosen={appearance.textSize === textSize} onChoose={() => changeAppearance({ textSize })}>
+                {textSize}
+              </Choice>
+            ))}
+          </Row>
           <Row label="spacing">
             {DENSITIES.map((density) => (
               <Choice key={density} chosen={appearance.density === density} onChoose={() => changeAppearance({ density })}>

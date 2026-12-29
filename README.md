@@ -61,9 +61,13 @@ The icons are [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerr
 
 ## Settings
 
-The look is chosen at `/settings`, reached from the sliders icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts and three densities. The choices and what each one means are in `src/appearance.ts`; they are kept as four records in the synced `settings` collection (`theme`, `accent`, `font`, `density`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
+The look is chosen at `/settings`, reached from the sliders icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities. The choices and what each one means are in `src/appearance.ts`; they are kept as five records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
 
-`styles.css` reads the choices from the root element: `data-theme` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
+`styles.css` reads the choices from the root element: `data-theme`, `data-text-size` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Text size works through `--size` (interface text), `--small` and `--small-line` (small print) and `--read` (articles): use those rather than pixel sizes, and `em` for a width that holds text. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
+
+## Badges and tags
+
+Two small shapes mark what should be seen first. A badge (`.badge`) is filled: a count on a tab, a likely chance of rain, sync trouble. Add `.hot` for the accent colour and `.bad` for trouble. A tag (`.tag`) is outlined and quiet: where an article is from, or which list is on Home. Rain is marked from a 40% chance up and takes the accent from 70% (`WET` and `VERY_WET` in `src/views/WeatherView.tsx`); below that it is small print, and at 0% nothing.
 
 ## Backups
 

@@ -21,7 +21,40 @@ import {
 import { addPlace, refreshForecast, removePlace, searchPlaces, useChosenPlace, useForecast, usePlaces, type ForecastState, type Place } from '../weather/store.ts'
 
 const HOUR = 3_600_000
-const chance = (value: number | null) => (value === null ? '' : `${Math.round(value)}%`)
+/** From this chance of rain up, an hour or a day is marked as wet; from the second, as very likely wet. */
+const WET = 40
+const VERY_WET = 70
+
+const percentOf = (value: number | null) => (value === null ? 0 : Math.round(value))
+
+/** A likely chance of rain, filled so that wet hours and days are what the eye finds. */
+function RainBadge({ percent, word = false }: { percent: number; word?: boolean }) {
+  return (
+    <span className={percent >= VERY_WET ? 'badge hot' : 'badge'}>
+      {word && <span className="rain-word">rain </span>}
+      {percent}%
+    </span>
+  )
+}
+
+/** The chance of rain: nothing when there is none, small print when it is slight, a badge when it is likely. */
+function Rain({ value, word = false }: { value: number | null; word?: boolean }) {
+  const percent = percentOf(value)
+  if (percent >= WET) {
+    return (
+      <span className="w-rain">
+        <RainBadge percent={percent} word={word} />
+      </span>
+    )
+  }
+  // An empty place keeps the columns in line.
+  return (
+    <span className="w-rain dim">
+      {percent > 0 && word && 'rain '}
+      {percent > 0 && `${percent}%`}
+    </span>
+  )
+}
 
 /** "as of 14:05", or with the day once the forecast is from another day. */
 function AsOf({ forecast, now }: { forecast: Forecast; now: number }) {
@@ -66,16 +99,26 @@ function Days({ forecast, now, full = false }: { forecast: Forecast; now: number
   const days = daysAhead(forecast, now)
   return (
     <ul className="wrows">
-      {days.map((day, i) => (
-        <li key={day.at}>
-          <span className="w-when dim">{i === 0 && full ? 'Today' : placeWeekday(forecast.timezone, day.at + 12 * HOUR)}</span>
-          <Sky code={day.code} />
-          <span className="w-sky dim">{full ? sky(day.code) : skyWord(day.code)}</span>
-          {full && <span className="w-rain dim">{chance(day.rainChance)}</span>}
-          <span className="w-num">{degrees(day.high)}</span>
-          <span className="w-num dim">{degrees(day.low)}</span>
-        </li>
-      ))}
+      {days.map((day, i) => {
+        // Home has no column for rain: on a wet day the badge takes the place of the sky's word, which the picture already gives.
+        const wetOnHome = !full && percentOf(day.rainChance) >= WET
+        return (
+          <li key={day.at}>
+            <span className="w-when dim">{i === 0 && full ? 'Today' : placeWeekday(forecast.timezone, day.at + 12 * HOUR)}</span>
+            <Sky code={day.code} />
+            {wetOnHome ? (
+              <span className="w-sky">
+                <RainBadge percent={percentOf(day.rainChance)} word />
+              </span>
+            ) : (
+              <span className="w-sky dim">{full ? sky(day.code) : skyWord(day.code)}</span>
+            )}
+            {full && <Rain value={day.rainChance} />}
+            <span className="w-num">{degrees(day.high)}</span>
+            <span className="w-num dim">{degrees(day.low)}</span>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -153,10 +196,7 @@ export function WeatherPanel({ rows }: { rows: boolean }) {
                   </span>
                   <Sky code={hour.code} night={hourIsNight(forecast, hour.at)} label={sky(hour.code)} />
                   <span className="w-num">{degrees(hour.temperature)}</span>
-                  <span className="w-rain dim">
-                    {rows && hour.rainChance !== null && 'rain '}
-                    {chance(hour.rainChance)}
-                  </span>
+                  <Rain value={hour.rainChance} word={rows} />
                 </li>
               ))}
             </ul>
@@ -233,7 +273,7 @@ export function WeatherView() {
                   <Sky code={hour.code} night={hourIsNight(forecast, hour.at)} />
                   <span className="w-num">{degrees(hour.temperature)}</span>
                   <span className="w-sky dim">{sky(hour.code)}</span>
-                  <span className="w-rain dim">{chance(hour.rainChance)}</span>
+                  <Rain value={hour.rainChance} />
                 </li>
               ))}
             </ul>

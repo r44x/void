@@ -1,5 +1,7 @@
 import { Link, usePath } from './router.tsx'
 import { useAppearanceOnPage } from './appearanceStore.ts'
+import { useUnreadCount } from './feeds/unread.ts'
+import { useOpenTaskCount } from './todos.ts'
 import { useSyncStatus } from './sync/store.ts'
 import { formatDay, formatTime } from './format.ts'
 import { useMinute } from './hooks.ts'
@@ -30,15 +32,16 @@ function Clock() {
   const now = useMinute()
   return (
     <span className="top-when">
-      {formatDay(now)} <time className="top-clock">{formatTime(now)}</time> ·{' '}
+      <span className="top-date">{formatDay(now)} </span>
+      <time className="top-clock">{formatTime(now)}</time> ·{' '}
     </span>
   )
 }
 
 function SyncBadge() {
   const { state, pending } = useSyncStatus()
-  if (state === 'refused') return <span className="warn">sync refused</span>
-  if (state === 'unreachable') return <span className="warn">{pending > 0 ? `offline · ${pending} waiting` : 'offline'}</span>
+  if (state === 'refused') return <span className="badge bad">sync refused</span>
+  if (state === 'unreachable') return <span className="badge bad">{pending > 0 ? `offline · ${pending} waiting` : 'offline'}</span>
   if (state === 'syncing') return <span className="dim">syncing</span>
   return <span className="dim">synced</span>
 }
@@ -50,11 +53,20 @@ export function App() {
   const { state } = useSyncStatus()
   const troubled = state === 'unreachable' || state === 'refused'
   useAppearanceOnPage()
+  // What is waiting behind each tab: articles not read, tasks not done.
+  const unread = useUnreadCount()
+  const openTasks = useOpenTaskCount()
+  const waiting = { home: 0, feeds: unread, todos: openTasks, weather: 0, status: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
       <Icon name={icon} />
       {label}
+      {waiting[id] > 0 && (
+        <span className={id === 'feeds' ? 'badge hot tab-count' : 'badge tab-count'} title={id === 'feeds' ? `${waiting[id]} unread` : `${waiting[id]} to do`}>
+          {waiting[id] > 999 ? '999+' : waiting[id]}
+        </span>
+      )}
     </Link>
   ))
 

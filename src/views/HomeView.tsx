@@ -82,7 +82,8 @@ function Headline({ article, source, age }: { article: ArticleMeta; source: stri
       <span className="row-text">
         <span className="headline-title">{article.title}</span>
         <span className="row-meta">
-          {source} · {age}
+          {source && <span className="tag src">{source}</span>}
+          {age}
         </span>
       </span>
       {article.thumb && !broken && (

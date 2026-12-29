@@ -1,7 +1,8 @@
 /*
  * The look can be changed in Settings (src/appearance.ts). The page's root element carries the choices:
  * data-theme ("dark" or "light"; absent means follow the device), data-density ("compact" or "roomy";
- * absent means normal), and the custom properties --accent-dark, --accent-light and --ui-font.
+ * absent means normal), data-text-size ("large" or "larger"; absent means normal), and the custom
+ * properties --accent-dark, --accent-light and --ui-font.
  */
 :root {
   color-scheme: dark light;
@@ -12,6 +13,8 @@
   --text: #e8e6e1;
   --dim: #8f8d88;
   --rule: #262624;
+  /* The outline of a tag: between the rule and the dim text. */
+  --edge: #464644;
   --accent: var(--accent-dark);
   --warn: #ff8a70;
   /* Long-form text is a touch softer than interface text. */
@@ -19,6 +22,13 @@
   /* The selected row. */
   --raised: #191917;
   --tabs-height: 64px;
+
+  /* Sizes that follow the text size setting: interface text, small print, and the text of an article. */
+  --size: 13px;
+  --small: 12px;
+  --small-line: 16px;
+  --read: 16px;
+  --read-line: 26px;
 
   /* Sizes that follow the density setting. */
   /* A line that can be pressed: a task, a list, a word-button. */
@@ -42,6 +52,7 @@
     --text: #1a1917;
     --dim: #66635c;
     --rule: #d9d5cb;
+    --edge: #b4b2ab;
     --accent: var(--accent-light);
     --warn: #b3321a;
     --body: #2a2926;
@@ -55,6 +66,7 @@
   --text: #1a1917;
   --dim: #66635c;
   --rule: #d9d5cb;
+  --edge: #b4b2ab;
   --accent: var(--accent-light);
   --warn: #b3321a;
   --body: #2a2926;
@@ -63,6 +75,22 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
+}
+
+:root[data-text-size='large'] {
+  --size: 14px;
+  --small: 13px;
+  --small-line: 17px;
+  --read: 17px;
+  --read-line: 28px;
+}
+
+:root[data-text-size='larger'] {
+  --size: 15px;
+  --small: 14px;
+  --small-line: 18px;
+  --read: 18px;
+  --read-line: 29px;
 }
 
 :root[data-density='compact'] {
@@ -125,7 +153,7 @@ body {
   font-family: var(--ui-font);
   /* Figures line up in columns in any font. */
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--size);
   line-height: 20px;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -164,6 +192,7 @@ a {
 }
 
 .top {
+  container: top / inline-size;
   display: flex;
   align-items: center;
   gap: 8px 32px;
@@ -203,6 +232,13 @@ a {
 
 .top-settings[aria-current='page'] {
   color: var(--accent);
+}
+
+/* With larger text, a narrow bar keeps the time and lets the day go. */
+@container top (max-width: calc(20.2em + 44px)) {
+  .top-date {
+    display: none;
+  }
 }
 
 /* On a phone, sync trouble needs the room the day and time take; the phone shows its own clock anyway. */
@@ -254,6 +290,7 @@ a {
 }
 
 .tabs a {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -262,6 +299,15 @@ a {
   gap: 4px;
   font-size: 12px;
   line-height: 16px;
+}
+
+/* In the bottom bar the count sits on the corner of the icon. */
+.tabs .tab-count {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 8px);
+  font-size: 11px;
+  line-height: 15px;
 }
 
 main {
@@ -279,9 +325,59 @@ section h2 {
   margin-bottom: 8px;
   padding-bottom: 7px;
   border-bottom: 1px solid var(--rule);
+  color: var(--text);
+  font-size: var(--size);
+  font-weight: 500;
+}
+
+/* What sits at the far end of a heading (a count, a time) stays small print. */
+section h2 > :where(:not(:first-child)) {
   color: var(--dim);
-  font-size: 12px;
+  font-size: var(--small);
   font-weight: 400;
+}
+
+/* ---- badges and tags ---- */
+
+/* A badge is filled: a number or a state worth seeing first. */
+.badge {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: var(--small);
+  font-weight: 500;
+  line-height: var(--small-line);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.badge.hot {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.badge.bad {
+  background: var(--warn);
+  color: var(--bg);
+}
+
+/* A tag is outlined: a quiet label, such as where an article is from. */
+.tag {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--edge);
+  color: var(--dim);
+  font-size: var(--small);
+  font-weight: 400;
+  line-height: calc(var(--small-line) - 2px);
+  white-space: nowrap;
+}
+
+.tag.ok {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .row {
@@ -293,7 +389,7 @@ section h2 {
 
 .row dt {
   flex: none;
-  width: 136px;
+  width: 10.5em;
   color: var(--dim);
 }
 
@@ -617,6 +713,10 @@ main.view-todos {
   color: var(--dim);
 }
 
+.lists .count.all-done {
+  color: var(--accent);
+}
+
 .new-list {
   flex: none;
   display: flex;
@@ -772,7 +872,7 @@ main.view-feeds {
 .count {
   flex: none;
   color: var(--dim);
-  font-size: 12px;
+  font-size: var(--small);
 }
 
 .picker {
@@ -814,6 +914,9 @@ main.view-feeds {
   align-items: center;
   gap: 12px;
   height: var(--feed-row);
+  /* The row reaches into the margin, which is where the unread dot sits. */
+  margin: 0 -12px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--rule);
   /* Rows far off screen are not laid out until they are scrolled near. */
   content-visibility: auto;
@@ -821,8 +924,29 @@ main.view-feeds {
 }
 
 .row-text {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+/* Not read yet: a dot beside the first line of the title. */
+.a-row:not(.read) .row-text::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: -12px;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+/* Where an article is from. */
+.src {
+  max-width: 70%;
+  margin-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
 }
 
 .row-title {
@@ -839,8 +963,8 @@ main.view-feeds {
   margin-top: 4px;
   overflow: hidden;
   color: var(--dim);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--small);
+  line-height: var(--small-line);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -939,8 +1063,8 @@ main.view-feeds {
   overflow-wrap: anywhere;
   color: var(--body);
   font-family: Inter, system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 26px;
+  font-size: var(--read);
+  line-height: var(--read-line);
 }
 
 .article-body > :first-child {
@@ -1077,7 +1201,7 @@ main.view-feeds {
 }
 
 .reader-next .dim {
-  font-size: 12px;
+  font-size: var(--small);
 }
 
 .reader-next-title {
@@ -1137,11 +1261,6 @@ main.view-feeds {
     background: var(--bg);
   }
 
-  .a-row {
-    margin: 0 -12px;
-    padding: 0 12px;
-  }
-
   .a-row[aria-current='true'] {
     background: var(--raised);
   }
@@ -1166,7 +1285,7 @@ main.view-feeds {
 
   .keys {
     display: grid;
-    grid-template-columns: 72px 1fr;
+    grid-template-columns: 5.6em 1fr;
     gap: 4px 0;
     margin-top: 16px;
   }
@@ -1216,8 +1335,8 @@ main.view-feeds {
 }
 
 .feed-meta {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--small);
+  line-height: var(--small-line);
 }
 
 .feed-actions {
@@ -1240,8 +1359,8 @@ main.view-feeds {
 
 .hint {
   margin-top: 8px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--small);
+  line-height: var(--small-line);
 }
 
 /* ---- scrollbars of inner panes: a thin line, no arrows ---- */
@@ -1318,7 +1437,7 @@ main.view-feeds {
 
 .font-name {
   flex: none;
-  width: 232px;
+  width: 17.9em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1335,7 +1454,7 @@ main.view-feeds {
   min-width: 0;
   overflow: hidden;
   color: var(--dim);
-  font-size: 12px;
+  font-size: var(--small);
   font-weight: 400;
   text-align: right;
   text-overflow: ellipsis;
@@ -1529,11 +1648,17 @@ main.view-weather {
   margin: 4px 0 2px;
 }
 
+.hour-grid .badge {
+  display: inline-block;
+  min-width: 0;
+  padding: 0 3px;
+}
+
 .hour-grid .w-when,
 .hour-grid .w-rain {
-  min-height: 16px;
-  font-size: 12px;
-  line-height: 16px;
+  min-height: var(--small-line);
+  font-size: var(--small);
+  line-height: var(--small-line);
 }
 
 .rule {
@@ -1559,16 +1684,24 @@ main.view-weather {
 
 .wrows .w-when {
   flex: none;
-  width: 48px;
+  width: 3.7em;
 }
 
 .wrows .w-num {
   flex: none;
-  width: 32px;
+  width: 2.5em;
   text-align: right;
 }
 
+/* Where a rain badge stands in this place and is too wide for it, it drops its word and keeps the figure. */
+@container sky (max-width: 5.3em) {
+  .rain-word {
+    display: none;
+  }
+}
+
 .wrows .w-sky {
+  container: sky / inline-size;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -1578,7 +1711,7 @@ main.view-weather {
 
 .wrows .w-rain {
   flex: none;
-  width: 40px;
+  width: 3.1em;
   text-align: right;
 }
 
@@ -1592,8 +1725,8 @@ main.view-weather {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--small);
+  line-height: var(--small-line);
 }
 
 .w-foot a {
