@@ -8,6 +8,7 @@ import { cleanArticle, findFeedLinks, findPageImage } from './html.ts'
 import { makeThumb, shrinkPicture, type Picture } from './images.ts'
 import { buildOpml, parseOpml } from './opml.ts'
 import { parseFeed, type ParsedFeed } from './parse.ts'
+import { isSteamPlaceholderTitle, steamCreatorFeed } from './steam.ts'
 import {
   articleForThumb,
   articleRev,
@@ -264,8 +265,11 @@ export function createFeedService(options: FeedServiceOptions) {
     return get(net, url, { maxBytes: FEED_BYTES, allowPrivate, headers: { accept: FEED_ACCEPT, ...headers } })
   }
 
-  /** Finds the feed behind an address, which may be the feed itself or a web page that links to one. */
-  async function discover(address: string): Promise<{ url: string; parsed: ParsedFeed; lan: boolean }> {
+  /**
+   * Finds the feed behind an address, which may be the feed itself or a web page that links to one.
+   * `name` is set when the page knows what the feed should be called better than the feed does.
+   */
+  async function discover(address: string): Promise<{ url: string; parsed: ParsedFeed; lan: boolean; name?: string }> {
     let res
     try {
       res = await fetchFeed(address, true)
@@ -277,7 +281,9 @@ export function createFeedService(options: FeedServiceOptions) {
     const direct = parseFeed(body, res.url)
     if (direct) return { url: address, parsed: direct, lan: res.private }
 
-    const linked = findFeedLinks(body, res.url)
+    // A Steam developer's page has a feed of the developer's own posts, which it does not advertise.
+    const steam = steamCreatorFeed(res.url, body)
+    const linked = steam ? [steam.url] : findFeedLinks(body, res.url)
     const candidates = linked.length > 0 ? linked.slice(0, 3) : GUESSES.map((path) => new URL(path, res.url).href)
     for (const candidate of candidates) {
       try {
@@ -285,7 +291,7 @@ export function createFeedService(options: FeedServiceOptions) {
         const attempt = await fetchFeed(candidate, new URL(candidate).host === new URL(res.url).host)
         if (attempt.status !== 200) continue
         const parsed = parseFeed(decodeText(attempt.body, attempt.headers.get('content-type')), attempt.url)
-        if (parsed) return { url: candidate, parsed, lan: attempt.private }
+        if (parsed) return { url: candidate, parsed, lan: attempt.private, name: steam?.name ?? undefined }
       } catch {
         // Try the next candidate.
       }
@@ -318,7 +324,8 @@ export function createFeedService(options: FeedServiceOptions) {
             error: null,
             etag: res.headers.get('etag'),
             lastModified: res.headers.get('last-modified'),
-            title: parsed.title,
+            // Steam's feeds call themselves "4 RSS Feed": keep the name the feed already has.
+            title: isSteamPlaceholderTitle(parsed.title) ? undefined : parsed.title,
             siteUrl: parsed.siteUrl,
           })
           if (added > 0) log(`${row.custom_title ?? row.title}: ${added} new`)
@@ -372,7 +379,7 @@ export function createFeedService(options: FeedServiceOptions) {
       const found = await discover(address)
       const same = findFeedByUrl(db, found.url)
       if (same) return { feed: same, added: false }
-      const id = insertFeed(db, { url: found.url, title: found.parsed.title || new URL(found.url).hostname, siteUrl: found.parsed.siteUrl, lan: found.lan })
+      const id = insertFeed(db, { url: found.url, title: found.name || found.parsed.title || new URL(found.url).hostname, siteUrl: found.parsed.siteUrl, lan: found.lan })
       storeItems(id, found.parsed)
       recordFetch(db, id, { at: now(), error: null })
       announceNow()

@@ -51,6 +51,8 @@ The server fetches every feed each half hour and keeps the articles. The "refres
 - A feed address you type may be on the home network. Nothing else the server fetches may be: not a picture, not an article page, not a feed that a public page points to or redirects to.
 - VOID has no login, so the server refuses any change that a browser says comes from another website.
 
+A Steam developer, publisher, franchise or curator page (`store.steampowered.com/developer/valve`) can be added like any website. Steam does not advertise the feed behind such a page, so `server/feeds/steam.ts` reads the page's group number and follows `/feeds/news/group/<number>/`: the developer's own posts, not the news of each of its games. That feed calls itself "4 RSS Feed", so the name comes from the page and a later fetch never replaces it.
+
 ## Weather
 
 Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by each device with the place's coordinates rounded to two decimals. Saved places sync between devices. The last forecast stays on the device and is shown, with its time, when offline.

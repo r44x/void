@@ -102,8 +102,9 @@ export function ManageFeeds() {
             add
           </button>
         </form>
-        <p className={`note ${busy ? 'dim' : note?.kind === 'warn' ? 'warn' : ''}`} role="status">
-          {busy ?? note?.text ?? ''}
+        {/* With nothing to report, the line says what else the field takes. */}
+        <p className={`note ${busy || !note ? 'dim' : note.kind === 'warn' ? 'warn' : ''}`} role="status">
+          {busy ?? note?.text ?? 'A Steam developer or publisher page works too, such as store.steampowered.com/developer/valve'}
         </p>
       </section>
 

@@ -97,6 +97,31 @@ test('subscribing by website address finds the feed the page advertises', async 
   assert.equal((await feeds.addFeed('https://blog.example/')).added, false, 'the same site again is recognised')
 })
 
+test('a Steam developer page is followed through its own news feed, and keeps the developer\'s name', async (t) => {
+  let now = T0
+  let items: Item[] = [{ id: 'a' }]
+  const { net } = fakeNet({
+    'https://store.steampowered.com/developer/valve': () =>
+      new Response('<html><head><title>Steam Developer: Valve</title></head><body><div data-props="{&quot;clanAccountID&quot;:4}"></div></body></html>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+    'https://store.steampowered.com/feeds/news/group/4/': () => xml(rss(items, '4 RSS Feed'))(),
+  })
+  const { feeds } = testServer(t, { net, now: () => now })
+  const { feed, added } = await feeds.addFeed('store.steampowered.com/developer/valve')
+  assert.equal(added, true)
+  assert.equal(feed.url, 'https://store.steampowered.com/feeds/news/group/4/')
+  assert.equal(feed.title, 'Valve')
+  assert.equal((await feeds.addFeed('https://store.steampowered.com/developer/valve')).added, false, 'the same developer again is recognised')
+
+  items = [{ id: 'a' }, { id: 'b', date: T0 }]
+  now += 31 * 60 * 1000
+  await feeds.refreshAll()
+  await feeds.idle()
+  assert.equal(feeds.page(0).articles.length, 2)
+  assert.equal(feeds.listFeeds()[0].title, 'Valve', 'the feed\'s own numbered title does not replace the name')
+})
+
 test('a page with no advertised feed is tried at the usual addresses, and problems are explained', async (t) => {
   const { net } = fakeNet({
     'https://plain.example/': () => new Response('<html><head></head></html>', { headers: { 'content-type': 'text/html' } }),
