@@ -20,3 +20,47 @@ export type SyncResponse = {
   /** Records changed since the request's `since`, including by the request's own writes. */
   records: SyncRecord[]
 }
+
+/** A feed the server follows. */
+export type FeedInfo = {
+  id: number
+  url: string
+  title: string
+  siteUrl: string | null
+  /** Why the last fetch failed, or null if it worked. */
+  error: string | null
+  fetchedAt: number | null
+}
+
+/** An article as the server sends it. */
+export type ArticleInfo = {
+  id: number
+  feedId: number
+  url: string | null
+  title: string
+  author: string | null
+  publishedAt: number
+  fetchedAt: number
+  excerpt: string
+  /** The body, already made safe by the server. */
+  html: string
+  /** True when /api/thumb/<id> has a picture. */
+  thumb: boolean
+  /** A large picture to show above the body when the body has none of its own. */
+  lead: string | null
+}
+
+/** The answer to GET /api/articles?since=<cursor>&epoch=<epoch>. */
+export type ArticlesResponse = {
+  epoch: string
+  /** True when the device's copy belongs to another database and must be thrown away first. */
+  reset: boolean
+  /** Every feed, always in full. A feed missing here has been removed. */
+  feeds: FeedInfo[]
+  /** Articles that are new or changed since the cursor. */
+  articles: ArticleInfo[]
+  /** The cursor to send next time. */
+  next: number
+  /** True when another page is waiting. */
+  more: boolean
+}

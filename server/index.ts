@@ -2,7 +2,11 @@ import { serve } from '@hono/node-server'
 import { existsSync, readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { createApp } from './app.ts'
+import { createBackups } from './backup.ts'
 import { openDb, recordBoot } from './db.ts'
+import { canResize } from './feeds/images.ts'
+import { createFeedService } from './feeds/service.ts'
+import { counts } from './feeds/store.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 const dataDir = process.env.VOID_DATA_DIR ?? './data'
@@ -11,19 +15,33 @@ const port = Number(process.env.PORT ?? 8080)
 const db = openDb(dataDir)
 const boots = recordBoot(db)
 
+const feeds = createFeedService({ db, dataDir, log: (message) => console.log(message) })
+const backups = createBackups({ db, dataDir, log: (message) => console.log(message) })
+const resizing = await canResize()
+if (!resizing) console.warn('The image library could not load: thumbnails will be kept at their original size.')
+
 const app = createApp({
   info: { version: pkg.version, startedAt: new Date().toISOString(), boots },
   db,
+  feeds,
+  health: () => {
+    const backupAt = backups.latestAt()
+    return { ...counts(db), resizing, lastBackupAt: backupAt === null ? null : new Date(backupAt).toISOString() }
+  },
   staticRoot: existsSync('./dist/index.html') ? './dist' : undefined,
 })
 
 const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`VOID ${pkg.version} listening on :${info.port}, data in ${dataDir}, boot #${boots}`)
+  feeds.start()
+  backups.start()
 })
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     // Event streams stay open for hours, so they are cut rather than waited for.
+    feeds.stop()
+    backups.stop()
     ;(server as Server).closeAllConnections?.()
     server.close(() => {
       db.close()

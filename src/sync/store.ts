@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { Clock } from '../../shared/hlc.ts'
 import { applyOp, emptyRecord, mergeRecord, type Fields, type Op, type SyncRecord } from '../../shared/records.ts'
 import { SyncRefused, syncAll, type Fetch } from './engine.ts'
-import { countOutbox, openLocalDb, persistWrite, readAllRecords, type LocalDb } from './localDb.ts'
+import { countOutbox, forgetRecords, openLocalDb, persistWrites, readAllRecords, type LocalDb } from './localDb.ts'
 
 /**
  * The page's live copy of the synced data, and the loop that keeps it level with the server.
@@ -99,22 +99,42 @@ function mergeIntoMemory(incoming: SyncRecord[]): boolean {
   return changed
 }
 
-/** Makes a local write. The screen updates at once; saving and syncing follow. */
-export function write(collection: string, id: string, change: { fields?: Fields; deleted?: true }): void {
-  const op: Op = { collection, id, ts: clock.next(), ...change }
-  const k = key(collection, id)
-  const { record, changed } = applyOp(records.get(k) ?? emptyRecord(collection, id), op)
-  if (!changed) return
-  records.set(k, record)
-  status = { ...status, pending: status.pending + 1 }
+export type Change = { collection: string; id: string; fields?: Fields; deleted?: true }
+
+/** Makes local writes together. The screen updates once, at once; saving and syncing follow. */
+export function writeMany(changes: Change[]): void {
+  const writes: { record: SyncRecord; op: Op }[] = []
+  for (const { collection, id, ...change } of changes) {
+    const op: Op = { collection, id, ts: clock.next(), ...change }
+    const k = key(collection, id)
+    const { record, changed } = applyOp(records.get(k) ?? emptyRecord(collection, id), op)
+    if (!changed) continue
+    records.set(k, record)
+    writes.push({ record, op })
+  }
+  if (writes.length === 0) return
+  status = { ...status, pending: status.pending + writes.length }
   emit()
-  persistWrite(db, record, op, clock.last).then(
+  persistWrites(db, writes, clock.last).then(
     () => {
       channel?.postMessage('changed')
       scheduleSync(WRITE_SETTLE_MS)
     },
     (error: unknown) => console.error('VOID could not save a change on this device', error),
   )
+}
+
+/** Makes one local write. */
+export function write(collection: string, id: string, change: { fields?: Fields; deleted?: true }): void {
+  writeMany([{ collection, id, ...change }])
+}
+
+/** Drops records from this device's copy without telling the server, to keep the copy small. */
+export function forget(collection: string, ids: string[]): void {
+  if (ids.length === 0) return
+  for (const id of ids) records.delete(key(collection, id))
+  emit()
+  void forgetRecords(db, collection, ids)
 }
 
 // --- the sync loop -------------------------------------------------------
@@ -148,9 +168,10 @@ export async function syncNow(): Promise<void> {
   try {
     do {
       runAgain = false
-      const { remote, pending, rev } = await withLock(() => syncAll(db, fetchFn))
+      const { remote, pending, rev, reset } = await withLock(() => syncAll(db, fetchFn))
       serverRev = rev
-      const changed = mergeIntoMemory(remote)
+      if (reset) await reloadFromDevice()
+      const changed = mergeIntoMemory(remote) || reset
       status = { ...status, pending }
       if (changed) {
         emit()
@@ -187,13 +208,23 @@ async function askForBackgroundSync() {
 // --- live updates from the server ----------------------------------------
 
 let events: EventSource | null = null
+const eventHandlers = new Map<string, (data: string) => void>([
+  ['rev', (data) => {
+    if (Number(data) !== serverRev) void syncNow()
+  }],
+])
+
+/** Lets another part of the app hear a named event from the server's live stream. */
+export function onServerEvent(name: string, handler: (data: string) => void): void {
+  eventHandlers.set(name, handler)
+}
 
 function connectEvents() {
   if (events || document.visibilityState !== 'visible') return
   events = new EventSource('/api/events')
-  events.addEventListener('rev', (event) => {
-    if (Number((event as MessageEvent<string>).data) !== serverRev) void syncNow()
-  })
+  for (const name of ['rev', 'articles']) {
+    events.addEventListener(name, (event) => eventHandlers.get(name)?.((event as MessageEvent<string>).data))
+  }
 }
 
 function disconnectEvents() {
@@ -214,6 +245,13 @@ export function newId(): string {
   return randomId(20)
 }
 
+/** Throws away what is in memory and reads the device's copy afresh. */
+async function reloadFromDevice() {
+  records.clear()
+  await loadFromDevice()
+  emit()
+}
+
 async function loadFromDevice() {
   const [all, pending] = await Promise.all([readAllRecords(db), countOutbox(db)])
   const changed = mergeIntoMemory(all)
@@ -224,7 +262,7 @@ async function loadFromDevice() {
 }
 
 /** Loads the device's copy into memory and starts syncing. Resolves when the screen can render. */
-export async function startStore(): Promise<void> {
+export async function startStore(): Promise<LocalDb> {
   db = await openLocalDb()
   let device = await db.get('meta', 'device')
   if (typeof device !== 'string') {
@@ -238,7 +276,10 @@ export async function startStore(): Promise<void> {
 
   if ('BroadcastChannel' in globalThis) {
     channel = new BroadcastChannel(CHANNEL)
-    channel.onmessage = () => void loadFromDevice()
+    channel.onmessage = (event) => {
+      if (event.data === 'reset') void reloadFromDevice()
+      else if (event.data === 'changed') void loadFromDevice()
+    }
   }
   addEventListener('online', () => void syncNow())
   document.addEventListener('visibilitychange', () => {
@@ -254,4 +295,5 @@ export async function startStore(): Promise<void> {
   }, POLL_EVERY_MS)
   connectEvents()
   void syncNow()
+  return db
 }

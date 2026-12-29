@@ -1,6 +1,6 @@
 import type { SyncRequest, SyncResponse } from '../../shared/protocol.ts'
 import { emptyRecord, mergeRecord, opsForRecord, type SyncRecord } from '../../shared/records.ts'
-import { MAX_OPS_PER_REQUEST } from '../../shared/schema.ts'
+import { MAX_OPS_PER_REQUEST, SERVER_SCOPED } from '../../shared/schema.ts'
 import type { LocalDb } from './localDb.ts'
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
@@ -15,6 +15,8 @@ export type SyncOutcome = {
   pending: number
   /** The server revision this device is now level with. */
   rev: number
+  /** True when the server turned out to be a different database and this device started over. */
+  reset: boolean
   /** True when another round is needed straight away. */
   more: boolean
 }
@@ -58,13 +60,18 @@ export async function syncOnce(db: LocalDb, fetchFn: Fetch): Promise<SyncOutcome
     // which includes any writes that were already waiting.
     await outbox.clear()
     for (const record of await records.getAll()) {
+      if (SERVER_SCOPED.has(record.collection)) {
+        // Its id pointed at a row in the old database; in the new one it would mean something else.
+        void records.delete([record.collection, record.id])
+        continue
+      }
       for (const op of opsForRecord(record)) void outbox.add(op)
     }
     void meta.put(response.epoch, 'epoch')
     void meta.put(0, 'cursor')
     const pending = await outbox.count()
     await tx.done
-    return { remote: [], pending, rev: 0, more: true }
+    return { remote: [], pending, rev: 0, reset: true, more: true }
   }
 
   for (const key of keys) void outbox.delete(key)
@@ -77,16 +84,18 @@ export async function syncOnce(db: LocalDb, fetchFn: Fetch): Promise<SyncOutcome
   void meta.put(response.rev, 'cursor')
   const pending = await outbox.count()
   await tx.done
-  return { remote: response.records, pending, rev: response.rev, more: pending > 0 && keys.length === MAX_OPS_PER_REQUEST }
+  return { remote: response.records, pending, rev: response.rev, reset: false, more: pending > 0 && keys.length === MAX_OPS_PER_REQUEST }
 }
 
 /** Syncs until nothing more is waiting. Returns everything the server sent along the way. */
-export async function syncAll(db: LocalDb, fetchFn: Fetch): Promise<{ remote: SyncRecord[]; pending: number; rev: number }> {
+export async function syncAll(db: LocalDb, fetchFn: Fetch): Promise<{ remote: SyncRecord[]; pending: number; rev: number; reset: boolean }> {
   const remote: SyncRecord[] = []
+  let reset = false
   for (let round = 0; round < 50; round++) {
     const outcome = await syncOnce(db, fetchFn)
     remote.push(...outcome.remote)
-    if (!outcome.more) return { remote, pending: outcome.pending, rev: outcome.rev }
+    reset ||= outcome.reset
+    if (!outcome.more) return { remote, pending: outcome.pending, rev: outcome.rev, reset }
   }
   throw new Error('sync did not settle')
 }

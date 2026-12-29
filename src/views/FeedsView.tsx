@@ -1,0 +1,439 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { FeedInfo } from '../../shared/protocol.ts'
+import type { Mark } from '../feeds/articleSync.ts'
+import { setRead, setSaved, useMarks } from '../feeds/marks.ts'
+import { loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.ts'
+import { thumbUrl } from '../feeds/thumbs.ts'
+import { formatAge, formatDayTime } from '../format.ts'
+import { useMediaQuery, useNow, useStoredChoice } from '../hooks.ts'
+import { Link, navigate, useQuery } from '../router.tsx'
+import type { ArticleMeta } from '../sync/localDb.ts'
+import { ManageFeeds } from './ManageFeeds.tsx'
+
+type Mode = 'unread' | 'all' | 'saved'
+const SHOWN = ['unread', 'all'] as const
+const NO_IDS: ReadonlySet<number> = new Set()
+/** Marks a history step as "an article opened from the list", so closing it can simply go back. */
+const FROM_LIST = { fromList: true }
+
+function streamUrl(mode: Mode, feedId: number | null, articleId?: number | null): string {
+  const query = new URLSearchParams()
+  if (feedId) query.set('feed', String(feedId))
+  if (articleId) query.set('a', String(articleId))
+  const search = query.toString()
+  return `${mode === 'saved' ? '/feeds/saved' : '/feeds'}${search ? `?${search}` : ''}`
+}
+
+export function FeedsView({ section }: { section?: string }) {
+  if (section === 'manage') return <ManageFeeds />
+  return <Stream saved={section === 'saved'} />
+}
+
+function Stream({ saved }: { saved: boolean }) {
+  const query = useQuery()
+  const feedId = Number(query.get('feed')) || null
+  const openId = Number(query.get('a')) || null
+  const feeds = useFeeds()
+  const articles = useArticles()
+  const marks = useMarks()
+  const status = useFeedsStatus()
+  const now = useNow()
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [shown, setShown] = useStoredChoice('void.feeds.show', SHOWN, 'unread')
+  const mode: Mode = saved ? 'saved' : shown
+  const [picking, setPicking] = useState(false)
+  const [undo, setUndo] = useState<number[] | null>(null)
+
+  // In the unread view an article is read the moment it is opened. It stays listed, dimmed,
+  // until the view changes, so the list does not shift under the reader.
+  const scope = `${mode}|${feedId ?? ''}`
+  const [kept, setKept] = useState<{ scope: string; ids: ReadonlySet<number> }>({ scope, ids: NO_IDS })
+  const keptIds = kept.scope === scope ? kept.ids : NO_IDS
+
+  const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
+  const unreadByFeed = useMemo(() => {
+    const counts = new Map<number, number>()
+    for (const article of articles) {
+      if (!marks.get(article.id)?.read) counts.set(article.feedId, (counts.get(article.feedId) ?? 0) + 1)
+    }
+    return counts
+  }, [articles, marks])
+  const unreadTotal = useMemo(() => [...unreadByFeed.values()].reduce((sum, n) => sum + n, 0), [unreadByFeed])
+
+  const listed = useMemo(
+    () =>
+      articles.filter((article) => {
+        if (feedId && article.feedId !== feedId) return false
+        const mark = marks.get(article.id)
+        if (mode === 'saved') return mark?.saved === true
+        return mode === 'all' || !mark?.read || keptIds.has(article.id)
+      }),
+    [articles, marks, mode, feedId, keptIds],
+  )
+  const unreadListed = useMemo(() => listed.filter((article) => !marks.get(article.id)?.read).map((article) => article.id), [listed, marks])
+
+  const open = openId ? articles.find((article) => article.id === openId) : undefined
+  const position = open ? listed.indexOf(open) : -1
+  const previous = position > 0 ? listed[position - 1] : undefined
+  const next = position >= 0 ? listed[position + 1] : undefined
+
+  // Reading on open.
+  useEffect(() => {
+    if (!open) return
+    setKept((before) => (before.scope === scope ? { scope, ids: new Set(before.ids).add(open.id) } : { scope, ids: new Set([open.id]) }))
+    if (!marks.get(open.id)?.read) setRead([open.id], true)
+    // Runs only when a different article is opened, so that marking it unread again sticks.
+  }, [open?.id])
+
+  const close = useCallback(() => {
+    if ((history.state as { fromList?: boolean } | null)?.fromList) history.back()
+    else navigate(streamUrl(mode, feedId), { replace: true })
+  }, [mode, feedId])
+  const step = useCallback(
+    (to: ArticleMeta | undefined) => {
+      if (to) navigate(streamUrl(mode, feedId, to.id), { replace: openId !== null, state: openId !== null ? undefined : FROM_LIST })
+    },
+    [mode, feedId, openId],
+  )
+
+  // On a phone the reader takes the place of the list, so the list's scroll position is kept by hand.
+  const listScroll = useRef(0)
+  const wasOpen = useRef<number | null>(null)
+  const readerRef = useRef<HTMLElement>(null)
+  const streamRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const before = wasOpen.current
+    wasOpen.current = openId
+    if (wide) {
+      if (openId) readerRef.current?.scrollTo(0, 0)
+      return
+    }
+    if (openId && !before) listScroll.current = window.scrollY
+    window.scrollTo(0, openId ? 0 : listScroll.current)
+  }, [openId, wide])
+  useEffect(() => {
+    if (wide && openId) streamRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [openId, wide])
+
+  const openMark = open ? marks.get(open.id) : undefined
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable]')) return
+      const key = event.key.toLowerCase()
+      const stepping = key === 'j' || key === 'n' || key === 'k' || key === 'p'
+      // The row that was clicked would otherwise keep its focus ring while the selection moves away from it.
+      if (stepping && document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('a-row')) document.activeElement.blur()
+      if (key === 'j' || key === 'n') step(open ? next : listed[0])
+      else if (key === 'k' || key === 'p') step(previous)
+      else if (!open) return
+      else if (key === 'escape') close()
+      else if (key === 's') setSaved(open.id, !openMark?.saved)
+      else if (key === 'm') setRead([open.id], !openMark?.read)
+      else if (key === 'v' && open.url) window.open(open.url, '_blank', 'noopener,noreferrer')
+      else return
+      event.preventDefault()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open, openMark, next, previous, listed, step, close])
+
+  const choose = (to: Mode) => {
+    setUndo(null)
+    if (to !== 'saved') setShown(to)
+    navigate(streamUrl(to, feedId), { replace: true })
+  }
+  const markAll = () => {
+    if (unreadListed.length === 0) return
+    setRead(unreadListed, true)
+    setUndo(unreadListed)
+  }
+  const undoMarkAll = () => {
+    if (undo) setRead(undo, false)
+    setUndo(null)
+  }
+  // The offer to undo lasts while it is still plainly about the last tap.
+  useEffect(() => {
+    if (!undo) return
+    const timer = setTimeout(() => setUndo(null), 12_000)
+    return () => clearTimeout(timer)
+  }, [undo])
+
+  const currentFeed = feedId ? feeds.find((feed) => feed.id === feedId) : undefined
+  // A filter on a feed that has since been removed (an old link, or removed on another device) falls back to all feeds.
+  const feedGone = feedId !== null && !currentFeed && status.everSynced
+  useEffect(() => {
+    if (feedGone) navigate(streamUrl(mode, null, openId), { replace: true })
+  }, [feedGone, mode, openId])
+  const count = mode === 'saved' ? `${listed.length} saved` : mode === 'all' ? `${listed.length} articles` : `${unreadListed.length} unread`
+
+  return (
+    <div className={`feeds${openId ? ' reading' : ''}`}>
+      <section className="stream" ref={streamRef} aria-label="Articles">
+        <div className="stream-head">
+          <div className="modes" role="group" aria-label="Show">
+            {(['unread', 'all', 'saved'] as const).map((choice) => (
+              <button key={choice} type="button" aria-pressed={mode === choice} onClick={() => choose(choice)}>
+                {choice}
+              </button>
+            ))}
+          </div>
+          {undo ? (
+            <button type="button" className="mark-all ok" onClick={undoMarkAll}>
+              undo ({undo.length} marked read)
+            </button>
+          ) : (
+            <button type="button" className="mark-all" disabled={unreadListed.length === 0} onClick={markAll}>
+              mark all read
+            </button>
+          )}
+          <div className="scope">
+            <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+              <span className="dim">feed:</span> {currentFeed?.title ?? (feedId ? 'removed feed' : 'all feeds')}
+            </button>
+            <span className="count">{count}</span>
+          </div>
+        </div>
+
+        {picking && (
+          <FeedPicker feeds={feeds} unreadByFeed={unreadByFeed} unreadTotal={unreadTotal} mode={mode} feedId={feedId} onPick={() => setPicking(false)} />
+        )}
+
+        {listed.length === 0 ? (
+          <EmptyStream mode={mode} hasFeeds={feeds.length > 0} filtered={feedId !== null} everSynced={status.everSynced} syncing={status.syncing} onShowAll={() => choose('all')} />
+        ) : (
+          <div className="rows">
+            {listed.map((article) => (
+              <Row
+                key={article.id}
+                article={article}
+                feedTitle={feedTitles.get(article.feedId) ?? ''}
+                read={marks.get(article.id)?.read === true}
+                saved={marks.get(article.id)?.saved === true}
+                selected={article.id === openId}
+                href={streamUrl(mode, feedId, article.id)}
+                replace={openId !== null}
+                age={formatAge(article.publishedAt, now)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {openId === null && wide && listed.length > 0 && (
+        <aside className="reader reader-idle">
+          <p>Choose an article to read it here.</p>
+          <dl className="keys">
+            <dt>j / k</dt>
+            <dd>next, previous</dd>
+            <dt>s</dt>
+            <dd>save</dd>
+            <dt>m</dt>
+            <dd>mark read or unread</dd>
+            <dt>v</dt>
+            <dd>open the original</dd>
+            <dt>esc</dt>
+            <dd>close</dd>
+          </dl>
+        </aside>
+      )}
+
+      {openId !== null && (
+        <article className="reader" ref={readerRef}>
+          {open ? (
+            <Reader
+              article={open}
+              feedTitle={feedTitles.get(open.feedId) ?? ''}
+              mark={openMark}
+              next={next}
+              nextHref={next ? streamUrl(mode, feedId, next.id) : undefined}
+              onClose={close}
+            />
+          ) : (
+            <div className="reader-inner">
+              <div className="reader-top">
+                <button type="button" onClick={close}>
+                  ‹ back
+                </button>
+              </div>
+              <p className="dim empty">This article is not on this device any more.</p>
+            </div>
+          )}
+        </article>
+      )}
+    </div>
+  )
+}
+
+type RowProps = {
+  article: ArticleMeta
+  feedTitle: string
+  read: boolean
+  saved: boolean
+  selected: boolean
+  href: string
+  replace: boolean
+  age: string
+}
+
+const Row = memo(function Row({ article, feedTitle, read, saved, selected, href, replace, age }: RowProps) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <Link
+      to={href}
+      replace={replace}
+      state={replace ? undefined : FROM_LIST}
+      className={read ? 'a-row read' : 'a-row'}
+      aria-current={selected ? 'true' : undefined}
+    >
+      <span className="row-text">
+        <span className="row-title">{article.title}</span>
+        <span className="row-meta">
+          {feedTitle} · {age}
+          {saved && <span className="ok"> · saved</span>}
+        </span>
+      </span>
+      {article.thumb && !broken && (
+        <img className="thumb" src={thumbUrl(article.id)} alt="" width={64} height={64} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      )}
+    </Link>
+  )
+})
+
+function FeedPicker(props: {
+  feeds: FeedInfo[]
+  unreadByFeed: Map<number, number>
+  unreadTotal: number
+  mode: Mode
+  feedId: number | null
+  onPick: () => void
+}) {
+  const { feeds, unreadByFeed, unreadTotal, mode, feedId, onPick } = props
+  return (
+    <nav className="picker" aria-label="Feeds">
+      <Link to={streamUrl(mode, null)} replace aria-current={feedId === null ? 'true' : undefined} onClick={onPick}>
+        <span>all feeds</span>
+        <span className="dim">{unreadTotal}</span>
+      </Link>
+      {feeds.map((feed) => (
+        <Link key={feed.id} to={streamUrl(mode, feed.id)} replace aria-current={feed.id === feedId ? 'true' : undefined} onClick={onPick}>
+          <span className="picker-name">
+            {feed.title}
+            {feed.error && <span className="warn"> · failing</span>}
+          </span>
+          <span className="dim">{unreadByFeed.get(feed.id) ?? 0}</span>
+        </Link>
+      ))}
+      <Link to="/feeds/manage" className="picker-manage">
+        <span>add or manage feeds</span>
+        <span aria-hidden="true">›</span>
+      </Link>
+    </nav>
+  )
+}
+
+function EmptyStream(props: { mode: Mode; hasFeeds: boolean; filtered: boolean; everSynced: boolean; syncing: boolean; onShowAll: () => void }) {
+  const { mode, hasFeeds, filtered, everSynced, syncing, onShowAll } = props
+  if (!everSynced) {
+    return <p className="dim empty">{syncing ? 'Fetching your articles…' : 'Articles will appear once this device has reached the server.'}</p>
+  }
+  if (!hasFeeds) {
+    return (
+      <div className="empty">
+        <p className="dim">No feeds yet.</p>
+        <p>
+          <Link className="action" to="/feeds/manage">
+            add your first feed
+          </Link>
+        </p>
+      </div>
+    )
+  }
+  if (mode === 'saved') return <p className="dim empty">Nothing saved{filtered ? ' from this feed' : ''}. Open an article and choose "save" to keep it here.</p>
+  if (mode === 'all') return <p className="dim empty">No articles{filtered ? ' from this feed' : ''} yet. New ones are fetched every half hour.</p>
+  return (
+    <div className="empty">
+      <p className="dim">Nothing unread{filtered ? ' in this feed' : ''}.</p>
+      <p>
+        <button type="button" className="action" onClick={onShowAll}>
+          show all articles
+        </button>
+      </p>
+    </div>
+  )
+}
+
+function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | undefined; next: ArticleMeta | undefined; nextHref: string | undefined; onClose: () => void }) {
+  const { article, feedTitle, mark, next, nextHref, onClose } = props
+  const [body, setBody] = useState<{ id: number; html: string | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    void loadBody(article.id).then((html) => {
+      if (current) setBody({ id: article.id, html })
+    })
+    return () => {
+      current = false
+    }
+  }, [article.id])
+  const html = body?.id === article.id ? body.html : undefined
+  // A picture that cannot be loaded (offline and never seen, or gone from its site) leaves no hole in the text.
+  const inner = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = inner.current
+    if (!node) return
+    const hide = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) event.target.hidden = true
+    }
+    node.addEventListener('error', hide, true)
+    return () => node.removeEventListener('error', hide, true)
+  }, [])
+  const saved = mark?.saved === true
+  const read = mark?.read === true
+
+  return (
+    <div className="reader-inner" ref={inner}>
+      <div className="reader-top">
+        <button type="button" onClick={onClose}>
+          ‹ back
+        </button>
+      </div>
+      <p className="dim">
+        {feedTitle} · {formatDayTime(article.publishedAt)}
+        {article.author && ` · ${article.author}`}
+      </p>
+      <h2 className="reader-title">{article.title}</h2>
+      <div className="reader-actions">
+        <button type="button" aria-pressed={saved} className={saved ? 'ok' : undefined} onClick={() => setSaved(article.id, !saved)}>
+          {saved ? 'saved' : 'save'}
+        </button>
+        {article.url && (
+          <a href={article.url} target="_blank" rel="noopener noreferrer">
+            open original
+          </a>
+        )}
+        <button type="button" className="dim" onClick={() => setRead([article.id], !read)}>
+          {read ? 'mark unread' : 'mark read'}
+        </button>
+      </div>
+      {article.lead && <img key={article.id} className="lead" src={article.lead} alt="" decoding="async" />}
+      {html === undefined ? null : html ? (
+        <div key={article.id} className="article-body" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <p className="dim article-note">
+          {html === null ? 'The text of this article is not on this device.' : 'This feed carries only the headline.'}
+          {article.url && ' Open the original to read it.'}
+        </p>
+      )}
+      <div className="reader-end">
+        {next && nextHref ? (
+          <Link to={nextHref} replace className="reader-next">
+            <span className="dim">next</span>
+            <span className="reader-next-title">{next.title}</span>
+          </Link>
+        ) : (
+          <p className="dim">End of the list.</p>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 import { isStamp } from './hlc.ts'
 import type { Fields, Op } from './records.ts'
 
-type FieldType = 'string' | 'boolean'
+type FieldType = 'string' | 'boolean' | 'number'
 
 /** Every collection that syncs, and the fields each record may carry. */
 export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
@@ -9,7 +9,17 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   todos: { listId: 'string', text: 'string', done: 'boolean', position: 'string' },
   /** Small key/value settings; the record id is the key. */
   settings: { value: 'string' },
+  /** Whether an article has been read or saved; the record id is the article's id on the server. */
+  articleState: { read: 'boolean', saved: 'boolean' },
+  /** Places to show the weather for. */
+  places: { name: 'string', region: 'string', latitude: 'number', longitude: 'number', position: 'string' },
 }
+
+/**
+ * Collections whose record ids are handed out by the server's database. If that database is
+ * ever replaced, the ids mean something else, so a device drops these instead of re-sending them.
+ */
+export const SERVER_SCOPED = new Set(['articleState'])
 
 export const MAX_TEXT = 2000
 export const MAX_OPS_PER_REQUEST = 500
@@ -34,7 +44,8 @@ export function parseOp(input: unknown): Op | string {
       if (!type) return `unknown field ${name}`
       if (typeof value !== type) return `field ${name} must be a ${type}`
       if (typeof value === 'string' && value.length > MAX_TEXT) return `field ${name} is too long`
-      clean[name] = value as string | boolean
+      if (typeof value === 'number' && !Number.isFinite(value)) return `field ${name} must be a finite number`
+      clean[name] = value as string | boolean | number
     }
     op.fields = clean
   }

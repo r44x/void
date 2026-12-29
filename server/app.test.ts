@@ -7,8 +7,8 @@ import type { SyncResponse } from '../shared/protocol.ts'
 import type { Op } from '../shared/records.ts'
 import { createApp } from './app.ts'
 import { openDb, recordBoot } from './db.ts'
+import { testInfo as info, testServer } from './testing.ts'
 
-const info = { version: '9.9.9', startedAt: '2026-01-01T00:00:00.000Z', boots: 3 }
 const stamp = (ms: number, node = 'devA') => `${String(ms).padStart(13, '0')}-0000-${node}`
 
 function tempDir(t: TestContext, prefix: string) {
@@ -18,14 +18,7 @@ function tempDir(t: TestContext, prefix: string) {
 }
 
 function setup(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'void-app-'))
-  const db = openDb(dir)
-  // The database must be closed before its folder can be removed.
-  t.after(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-  const app = createApp({ info, db, pingEveryMs: 20 })
+  const { app, db, dir, feeds } = testServer(t)
   const sync = async (since: number, ops: Op[] = [], epoch: string | null = null) => {
     const res = await app.request('/api/sync', {
       method: 'POST',
@@ -34,7 +27,7 @@ function setup(t: TestContext) {
     })
     return { status: res.status, body: (await res.json()) as SyncResponse & { error?: string } }
   }
-  return { app, db, dir, sync }
+  return { app, db, dir, feeds, sync }
 }
 
 test('boot count survives closing and reopening the data folder', (t) => {
@@ -65,12 +58,12 @@ test('unknown api paths are 404 JSON, not the web app', async (t) => {
 })
 
 test('static files: hashed assets are immutable, the page and other screens are revalidated', async (t) => {
-  const { db } = setup(t)
+  const { db, feeds } = setup(t)
   const dir = tempDir(t, 'void-static-')
   mkdirSync(join(dir, 'assets'))
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>VOID</title>')
   writeFileSync(join(dir, 'assets', 'app-abc123.js'), 'console.log(1)')
-  const app = createApp({ info, db, staticRoot: dir })
+  const app = createApp({ info, db, feeds, staticRoot: dir })
 
   const asset = await app.request('/assets/app-abc123.js')
   assert.equal(asset.status, 200)
@@ -80,6 +73,7 @@ test('static files: hashed assets are immutable, the page and other screens are 
     const page = await app.request(path)
     assert.equal(page.status, 200, path)
     assert.equal(page.headers.get('cache-control'), 'no-cache', path)
+    assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/, path)
     assert.match(await page.text(), /<title>VOID<\/title>/, path)
   }
 })

@@ -10,6 +10,7 @@ export function openDb(dataDir: string): Db {
   mkdirSync(dataDir, { recursive: true })
   const db = new DatabaseSync(join(dataDir, 'void.db'))
   db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA foreign_keys = ON')
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT')
   // Everything that syncs between devices lives in one table; see shared/records.ts.
   db.exec(`CREATE TABLE IF NOT EXISTS records (
@@ -22,6 +23,38 @@ export function openDb(dataDir: string): Db {
     PRIMARY KEY (collection, id)
   ) STRICT`)
   db.exec('CREATE INDEX IF NOT EXISTS records_rev ON records (rev)')
+  // Feeds and their articles belong to the server: it fetches them, devices only download them.
+  // AUTOINCREMENT matters. Read and saved marks are keyed by article id, so an id must never be reused.
+  db.exec(`CREATE TABLE IF NOT EXISTS feeds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    custom_title TEXT,
+    site_url TEXT,
+    etag TEXT,
+    last_modified TEXT,
+    fetched_at INTEGER,
+    error TEXT
+  ) STRICT`)
+  db.exec(`CREATE TABLE IF NOT EXISTS articles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    feed_id INTEGER NOT NULL REFERENCES feeds (id) ON DELETE CASCADE,
+    guid TEXT NOT NULL,
+    url TEXT,
+    title TEXT NOT NULL,
+    author TEXT,
+    published_at INTEGER NOT NULL,
+    fetched_at INTEGER NOT NULL,
+    excerpt TEXT NOT NULL,
+    html TEXT NOT NULL,
+    image_url TEXT,
+    thumb INTEGER NOT NULL DEFAULT 0,
+    thumb_type TEXT,
+    purged INTEGER NOT NULL DEFAULT 0,
+    rev INTEGER NOT NULL,
+    UNIQUE (feed_id, guid)
+  ) STRICT`)
+  db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
   // The epoch names this database. Devices use it to notice a replaced database.
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')`).run()
@@ -35,6 +68,19 @@ export function getMeta(db: Db, key: string): string | undefined {
 
 export function setMeta(db: Db, key: string, value: string): void {
   db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+}
+
+/** Runs `work` so that either all of its changes are saved or none are. */
+export function transaction<T>(db: Db, work: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = work()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 /** Counts server starts. A count that survives a restart proves the data folder persists. */

@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from 'workbox-core'
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { ExpirationPlugin } from 'workbox-expiration'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { CacheFirst } from 'workbox-strategies'
 import { syncAll } from './sync/engine.ts'
 import { openLocalDb } from './sync/localDb.ts'
 
@@ -21,6 +23,19 @@ cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }))
 
+// Thumbnails never change once made. The page fills and trims this cache itself
+// (feeds/thumbs.ts), so every article kept for offline reading has its picture.
+registerRoute(({ url }) => url.pathname.startsWith('/api/thumb/'), new CacheFirst({ cacheName: 'void-thumbs' }))
+
+// Pictures inside articles are kept once seen, up to a limit.
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/img/'),
+  new CacheFirst({
+    cacheName: 'void-images',
+    plugins: [new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true })],
+  }),
+)
+
 /**
  * Background sync: when a page could not reach the server it asks the browser to wake
  * this worker once the network is back, even if VOID has been closed since. Throwing
@@ -30,8 +45,8 @@ async function syncFromWorker(): Promise<void> {
   const db = await openLocalDb()
   try {
     const fetchFn = (url: string, init: RequestInit) => fetch(url, init)
-    await self.navigator.locks.request('void-sync', () => syncAll(db, fetchFn))
-    new BroadcastChannel(CHANNEL).postMessage('changed')
+    const { reset } = await self.navigator.locks.request('void-sync', () => syncAll(db, fetchFn))
+    new BroadcastChannel(CHANNEL).postMessage(reset ? 'reset' : 'changed')
   } finally {
     db.close()
   }

@@ -57,3 +57,22 @@ export function changesSince(db: Db, since: number): SyncRecord[] {
     .all(since) as Row[]
   return rows.map(toRecord)
 }
+
+/** Every list with its tasks, in order, for the Export button. */
+export function exportTodos(db: Db): { exportedAt: string; lists: { name: string; tasks: { text: string; done: boolean }[] }[] } {
+  const live = (collection: string) =>
+    (db.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').all(collection) as { id: string; data: string }[]).map((row) => ({
+      id: row.id,
+      ...(JSON.parse(row.data) as Record<string, unknown>),
+    })) as { id: string; position?: string; [field: string]: unknown }[]
+  const inOrder = <T extends { id: string; position?: string }>(rows: T[]) =>
+    rows.sort((a, b) => (a.position === b.position ? (a.id < b.id ? -1 : 1) : String(a.position) < String(b.position) ? -1 : 1))
+  const todos = inOrder(live('todos'))
+  return {
+    exportedAt: new Date().toISOString(),
+    lists: inOrder(live('lists')).map((list) => ({
+      name: String(list.name ?? ''),
+      tasks: todos.filter((todo) => todo.listId === list.id).map((todo) => ({ text: String(todo.text ?? ''), done: todo.done === true })),
+    })),
+  }
+}

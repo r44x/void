@@ -2,7 +2,11 @@
 
 A personal home page: weather, an RSS reader and plain todo lists. It runs on a home server, installs on a phone as an app and keeps working offline.
 
-This version has the todo lists, with full offline use and sync between devices. The feed reader and weather are not built yet.
+- **Home** shows the weather and the main todo list. On a large screen the newest unread headlines sit between them.
+- **Feeds** is an RSS and Atom reader: one stream, newest first, with pictures, read and saved marks, and OPML import and export.
+- **Todos** are plain checklists that can be reordered by dragging.
+
+Everything keeps working offline and catches up when the server is back in reach.
 
 ## Run it
 
@@ -16,13 +20,13 @@ npm start          # http://localhost:8080
 
 For development, run `npm run dev:server` and `npm run dev` side by side. Vite serves the app and passes `/api` to the server.
 
-`npm test` runs the tests for the merge rules, the server and the sync engine.
+`npm test` runs the tests for the merge rules, the server, feed parsing, the sync engine and the forecast reader.
 
 ## Layout
 
 - `src/` is the web app (React, built by Vite, installable and cached for offline use).
-- `shared/` holds the merge rules used by both sides: clock stamps, records, and what may be written.
-- `server/` is the Node server. It serves the built app and the API, and keeps all data in one SQLite file under `VOID_DATA_DIR` (default `./data`).
+- `shared/` holds what both sides must agree on: clock stamps, records, what may be written, and limits.
+- `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder and a `backups` folder.
 - `Dockerfile` and `.github/workflows/image.yml` build the image for x86 and ARM when a `v*` tag is pushed.
 
 ## How sync works
@@ -34,6 +38,24 @@ Every screen reads from a copy of the data on the device (IndexedDB), so nothing
 - Open devices hear about changes over `GET /api/events` and sync within a moment.
 - On Android, queued changes are also sent in the background when the network returns, even if the app is closed.
 - If the server database is replaced, each device notices and sends its whole copy again.
+
+## How feeds work
+
+The server fetches every feed each half hour and keeps the articles. Devices only download them (`GET /api/articles`), so adding or removing a feed needs the server in reach, while reading does not.
+
+- Each device holds the newest 500 articles and everything saved, with their text and small pictures. Pictures inside an article are kept once they have been seen.
+- Read and saved marks are synced records like todos, so they work offline.
+- Article HTML is cleaned on the server and its pictures are fetched through the server, so reading an article never contacts the site it came from.
+- A picture for the list comes from the feed, or else from the article's own page. Articles without one are shown as text.
+- Read articles are deleted 30 days after they were read and unread ones after 90 days. Saved articles are kept.
+
+## Weather
+
+Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by each device with the place's coordinates rounded to two decimals. Saved places sync between devices. The last forecast stays on the device and is shown, with its time, when offline.
+
+## Backups
+
+Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The Status screen offers the feeds as OPML and the todos as JSON.
 
 ## Release
 

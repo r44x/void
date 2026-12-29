@@ -1,8 +1,92 @@
+import { useMemo, useState } from 'react'
+import { useMarks } from '../feeds/marks.ts'
+import { useArticles, useFeeds } from '../feeds/store.ts'
+import { thumbUrl } from '../feeds/thumbs.ts'
+import { formatAge } from '../format.ts'
+import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
+import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
 import { AddTodo } from './parts.tsx'
+import { WeatherPanel } from './WeatherView.tsx'
 
+const HEADLINES = 10
+
+/**
+ * Home. On a large screen: weather, the newest unread headlines in the centre, and todos.
+ * On a phone: weather and todos only, since headlines have the Feeds tab to themselves.
+ */
 export function HomeView() {
+  const wide = useMediaQuery('(min-width: 1024px)')
+  return (
+    <div className="home">
+      <WeatherPanel rows={wide} />
+      {wide && <Headlines />}
+      <Todos />
+    </div>
+  )
+}
+
+function Headlines() {
+  const feeds = useFeeds()
+  const articles = useArticles()
+  const marks = useMarks()
+  const now = useNow()
+  const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
+  const unread = useMemo(() => articles.filter((article) => !marks.get(article.id)?.read), [articles, marks])
+  const shown = unread.slice(0, HEADLINES)
+
+  return (
+    <section className="headlines">
+      <h2>
+        <Link to="/feeds">Unread</Link>
+        <span>{unread.length > shown.length ? `${shown.length} of ${unread.length}` : unread.length}</span>
+      </h2>
+      {feeds.length === 0 ? (
+        <div className="empty">
+          <p className="dim">No feeds yet.</p>
+          <p>
+            <Link className="action" to="/feeds/manage">
+              add your first feed
+            </Link>
+          </p>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="dim empty">Nothing unread.</p>
+      ) : (
+        <>
+          {shown.map((article) => (
+            <Headline key={article.id} article={article} source={feedTitles.get(article.feedId) ?? ''} age={formatAge(article.publishedAt, now)} />
+          ))}
+          {unread.length > shown.length && (
+            <Link className="more" to="/feeds">
+              {unread.length - shown.length} more unread ›
+            </Link>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Headline({ article, source, age }: { article: ArticleMeta; source: string; age: string }) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <Link className="headline" to={`/feeds?a=${article.id}`}>
+      <span className="row-text">
+        <span className="headline-title">{article.title}</span>
+        <span className="row-meta">
+          {source} · {age}
+        </span>
+      </span>
+      {article.thumb && !broken && (
+        <img className="thumb" src={thumbUrl(article.id)} alt="" width={48} height={48} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      )}
+    </Link>
+  )
+}
+
+function Todos() {
   const lists = useLists()
   const todosByList = useTodosByList()
   const mainId = useMainListId(lists)
@@ -11,7 +95,7 @@ export function HomeView() {
 
   if (!main) {
     return (
-      <section>
+      <section className="home-todos">
         <h2>Todos</h2>
         <p className="dim">No lists yet.</p>
         <p>
@@ -27,47 +111,42 @@ export function HomeView() {
   const others = lists.filter((list) => list.id !== main.id)
 
   return (
-    <>
-      <section>
-        <h2>
-          <Link to={`/todos/${main.id}`}>{main.name}</Link>
-          <span>{openCount(main.id)} open</span>
-        </h2>
-        {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
-        <ul className="todo-list">
-          {todos.map((todo) => (
-            <li key={todo.id}>
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={todo.done}
-                className="todo-tick"
-                onClick={() => setTodoDone(todo.id, !todo.done)}
-              >
-                <span className={todo.done ? 'mark ok' : 'mark dim'} aria-hidden="true">
-                  {todo.done ? '[x]' : '[ ]'}
-                </span>
-                <span className={todo.done ? 'todo-label done' : 'todo-label'}>{todo.text}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <AddTodo listId={main.id} />
-      </section>
+    <section className="home-todos">
+      <h2>
+        <Link to={`/todos/${main.id}`}>{main.name}</Link>
+        <span>{openCount(main.id)} open</span>
+      </h2>
+      {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
+      <ul className="todo-list">
+        {todos.map((todo) => (
+          <li key={todo.id}>
+            <button type="button" role="checkbox" aria-checked={todo.done} className="todo-tick" onClick={() => setTodoDone(todo.id, !todo.done)}>
+              <span className={todo.done ? 'mark ok' : 'mark dim'} aria-hidden="true">
+                {todo.done ? '[x]' : '[ ]'}
+              </span>
+              <span className={todo.done ? 'todo-label done' : 'todo-label'}>{todo.text}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <AddTodo listId={main.id} />
 
       {others.length > 0 && (
-        <section>
-          <h2>Other lists</h2>
-          <nav aria-label="Other lists">
+        <>
+          <h2 className="sub others-head">Other lists</h2>
+          <nav className="others" aria-label="Other lists">
             {others.map((list) => (
-              <Link key={list.id} className="list-row" to={`/todos/${list.id}`}>
-                <span>{list.name}</span>
-                <span className="dim">{openCount(list.id)} open</span>
+              <Link key={list.id} to={`/todos/${list.id}`}>
+                <span className="other-name">{list.name}</span>
+                <span className="other-count">
+                  {openCount(list.id)}
+                  <span className="other-open"> open</span>
+                </span>
               </Link>
             ))}
           </nav>
-        </section>
+        </>
       )}
-    </>
+    </section>
   )
 }

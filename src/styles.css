@@ -6,6 +6,10 @@
   --rule: #262624;
   --accent: #f2b84b;
   --warn: #ff8a70;
+  /* Long-form text is a touch softer than interface text. */
+  --body: #d9d6cf;
+  /* The selected row. */
+  --raised: #191917;
   --tabs-height: 64px;
 }
 
@@ -17,6 +21,8 @@
     --rule: #d9d5cb;
     --accent: #8a5a00;
     --warn: #b3321a;
+    --body: #2a2926;
+    --raised: #e8e5dc;
   }
 }
 
@@ -511,5 +517,915 @@ main.view-todos {
   .list-panel {
     flex: 1;
     min-width: 0;
+  }
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Links and word-buttons light up under the pointer. Todo rows do not: a whole line changing colour is too loud. */
+@media (hover: hover) {
+  a:hover,
+  button:not(:disabled, .todo-tick, .todo-label, .handle):hover {
+    color: var(--accent);
+  }
+}
+
+/* ---- feeds: the stream ---- */
+
+main.view-feeds {
+  max-width: none;
+  padding-top: 0;
+}
+
+.stream-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.modes {
+  display: flex;
+  gap: 20px;
+}
+
+.modes button,
+.mark-all,
+.scope button {
+  min-height: 44px;
+  color: var(--dim);
+  text-align: left;
+}
+
+.modes button[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.mark-all.ok {
+  color: var(--accent);
+}
+
+.scope {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.scope button {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.picker {
+  border-bottom: 1px solid var(--rule);
+}
+
+.picker a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+}
+
+.picker a[aria-current='true'] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-manage {
+  color: var(--dim);
+  border-top: 1px solid var(--rule);
+}
+
+/* The row clips what it paints, so its focus ring is drawn inside it. */
+.a-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.a-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 80px;
+  border-bottom: 1px solid var(--rule);
+  /* Rows far off screen are not laid out until they are scrolled near. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-height: 40px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.row-meta {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.a-row.read .row-title {
+  color: var(--dim);
+}
+
+.thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  background: var(--raised);
+}
+
+.a-row.read .thumb {
+  opacity: 0.5;
+}
+
+/* ---- feeds: the reader ---- */
+
+.reader-inner {
+  max-width: 660px;
+  padding-bottom: 24px;
+}
+
+.reader-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -20px 12px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.reader-top button {
+  min-width: 88px;
+  min-height: 44px;
+  color: var(--dim);
+  text-align: left;
+}
+
+.reader-title {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+.reader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.reader-actions > * {
+  min-height: 44px;
+  line-height: 44px;
+}
+
+/* Always the same shape, so the text below never moves when the picture arrives. */
+.lead {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 420px;
+  margin-top: 20px;
+  object-fit: cover;
+  background: var(--raised);
+}
+
+.article-note {
+  margin-top: 24px;
+}
+
+.article-body {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+  color: var(--body);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.article-body > :first-child {
+  margin-top: 0;
+}
+
+.article-body p,
+.article-body ul,
+.article-body ol,
+.article-body dl,
+.article-body blockquote,
+.article-body pre,
+.article-body table,
+.article-body figure {
+  margin: 0 0 16px;
+}
+
+.article-body h2,
+.article-body h3,
+.article-body h4,
+.article-body h5,
+.article-body h6 {
+  margin: 28px 0 8px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.article-body h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.article-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.article-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 20px 0;
+  background: var(--raised);
+}
+
+.article-body figure img {
+  margin-bottom: 8px;
+}
+
+.article-body figcaption,
+.article-body small {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.article-body ul,
+.article-body ol {
+  padding-left: 24px;
+}
+
+.article-body ul {
+  list-style: disc;
+}
+
+.article-body li {
+  margin-bottom: 4px;
+}
+
+.article-body blockquote {
+  padding-left: 16px;
+  border-left: 2px solid var(--rule);
+  color: var(--dim);
+}
+
+.article-body pre,
+.article-body code,
+.article-body kbd {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.article-body pre {
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  line-height: 20px;
+  overflow-wrap: normal;
+}
+
+.article-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: normal;
+}
+
+.article-body th,
+.article-body td {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.article-body hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.reader-end {
+  margin-top: 32px;
+  border-top: 1px solid var(--rule);
+}
+
+.reader-end p {
+  padding: 12px 0;
+}
+
+.reader-next {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 64px;
+  padding: 8px 0;
+}
+
+.reader-next .dim {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reader-next-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-idle {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .feeds.reading .stream {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app.on-feeds {
+    padding-bottom: 0;
+  }
+
+  main.view-feeds {
+    max-width: 1400px;
+  }
+
+  /* Two panes that scroll on their own, filling the window below the top bar. */
+  .feeds {
+    display: grid;
+    grid-template-columns: minmax(380px, 5fr) 7fr;
+    gap: 0 48px;
+    height: calc(100dvh - 72px);
+  }
+
+  .stream,
+  .reader {
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  .picker {
+    max-height: 50vh;
+    padding-right: 12px;
+    overflow-y: auto;
+  }
+
+  .stream {
+    padding: 0 12px;
+    margin: 0 -12px;
+  }
+
+  .stream-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+  }
+
+  .a-row {
+    height: 72px;
+    margin: 0 -12px;
+    padding: 0 12px;
+    contain-intrinsic-size: auto 72px;
+  }
+
+  .a-row[aria-current='true'] {
+    background: var(--raised);
+  }
+
+  .row-meta {
+    margin-top: 2px;
+  }
+
+  .thumb {
+    width: 56px;
+    height: 56px;
+  }
+
+  .reader {
+    padding: 8px 12px 0 0;
+  }
+
+  .reader-top {
+    display: none;
+  }
+
+  .reader-idle {
+    display: block;
+    padding-top: 12px;
+    color: var(--dim);
+  }
+
+  .keys {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 4px 0;
+    margin-top: 16px;
+  }
+
+  .keys dt {
+    color: var(--text);
+  }
+}
+
+/* ---- feeds: managing ---- */
+
+.manage {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 640px;
+  padding-top: 8px;
+}
+
+.note {
+  min-height: 20px;
+  margin-top: 8px;
+}
+
+.feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  padding: 10px 0 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.feed-main {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.feed-main .edit {
+  width: 100%;
+  height: 24px;
+}
+
+.feed-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.feed-meta {
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+}
+
+.feed-actions button,
+.list-actions a {
+  min-height: 44px;
+  color: var(--dim);
+  line-height: 44px;
+}
+
+.feed-actions button.warn {
+  color: var(--warn);
+}
+
+.hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* ---- scrollbars of inner panes: a thin line, no arrows ---- */
+
+.stream::-webkit-scrollbar,
+.reader::-webkit-scrollbar,
+.picker::-webkit-scrollbar,
+.article-body pre::-webkit-scrollbar,
+.article-body table::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.stream::-webkit-scrollbar-thumb,
+.reader::-webkit-scrollbar-thumb,
+.picker::-webkit-scrollbar-thumb,
+.article-body pre::-webkit-scrollbar-thumb,
+.article-body table::-webkit-scrollbar-thumb {
+  background: var(--rule);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .stream,
+  .reader,
+  .picker,
+  .article-body pre,
+  .article-body table {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+  }
+}
+
+/* ---- home ---- */
+
+main.view-home,
+main.view-weather {
+  max-width: none;
+}
+
+.home,
+.weather-full,
+.w-cols,
+.w-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 640px;
+}
+
+.sub {
+  margin-top: 16px;
+}
+
+.headlines h2 {
+  margin-bottom: 0;
+}
+
+.headline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.headline-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headline .row-meta {
+  margin-top: 2px;
+}
+
+.headline .thumb {
+  width: 48px;
+  height: 48px;
+}
+
+.more {
+  display: block;
+  color: var(--dim);
+  line-height: 44px;
+}
+
+/* Other lists: a compact grid of counts on a phone, plain rows where there is room. */
+.others-head {
+  display: none;
+}
+
+.others {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.others a {
+  display: block;
+  min-width: 0;
+  height: 44px;
+  padding-top: 8px;
+}
+
+.other-name {
+  display: block;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.other-count {
+  display: block;
+}
+
+.other-open {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px 48px;
+    max-width: 960px;
+  }
+
+  .others-head {
+    display: flex;
+    margin-bottom: 0;
+  }
+
+  .others {
+    display: block;
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .others a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-top: 0;
+  }
+
+  .other-name {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .other-count {
+    flex: none;
+    color: var(--dim);
+  }
+
+  .other-open {
+    display: inline;
+  }
+}
+
+@media (min-width: 1024px) {
+  .home {
+    grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr) minmax(260px, 1fr);
+    max-width: 1400px;
+  }
+}
+
+/* ---- weather ---- */
+
+.now {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+}
+
+.now-temp {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 56px;
+}
+
+.place-tabs {
+  margin-top: -8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.hour-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.hour-grid span {
+  display: block;
+}
+
+.hour-grid .w-when,
+.hour-grid .w-rain {
+  min-height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.rule {
+  margin: 11px 0 8px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.wrows li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 24px;
+}
+
+.wrows.hours {
+  margin-top: 16px;
+}
+
+.wrows.full {
+  margin-top: 0;
+}
+
+.wrows .w-when {
+  flex: none;
+  width: 48px;
+}
+
+.wrows .w-num {
+  flex: none;
+  width: 32px;
+  text-align: right;
+}
+
+.wrows .w-sky {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrows .w-rain {
+  flex: none;
+  width: 40px;
+  text-align: right;
+}
+
+/* On Home the hour rows have no sky column, so the rain takes the rest of the line. */
+.wrows.hours:not(.full) .w-rain {
+  flex: 1;
+}
+
+.w-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.w-foot a {
+  line-height: 44px;
+}
+
+.w-extra {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.w-extra button {
+  flex: none;
+  min-height: 44px;
+  color: var(--text);
+}
+
+.place-row,
+.found-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+}
+
+.place-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-name[aria-pressed='true'] > :first-child {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.place-actions {
+  display: flex;
+  flex: none;
+  gap: 20px;
+}
+
+.place-actions button {
+  min-height: 44px;
+}
+
+.found {
+  border-top: 1px solid var(--rule);
+}
+
+.found p {
+  padding: 12px 0;
+}
+
+.found-row {
+  width: 100%;
+  text-align: left;
+}
+
+.found-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hint a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 768px) {
+  .weather-full {
+    gap: 32px;
+    max-width: 960px;
+  }
+
+  /* The 24 hours run down the left; days and places share the right. */
+  .w-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px 48px;
+    max-width: none;
+  }
+
+  .w-side {
+    gap: 32px;
+    max-width: none;
   }
 }

@@ -14,7 +14,17 @@ export function useOnline(): boolean {
   return useSyncExternalStore(subscribeOnline, () => navigator.onLine)
 }
 
-export type ServerStatus = { version: string; startedAt: string; boots: number; now: string }
+export type ServerStatus = {
+  version: string
+  startedAt: string
+  boots: number
+  now: string
+  feeds?: number
+  articles?: number
+  /** False when the server cannot shrink pictures and serves them at their original size. */
+  resizing?: boolean
+  lastBackupAt?: string | null
+}
 export type ServerCheck = {
   /** null until the first check finishes. */
   reachable: boolean | null
@@ -101,4 +111,47 @@ export function useInstall(): Install {
   }, [event])
 
   return { installed, canPrompt: event !== null, prompt }
+}
+
+/** Whether a CSS media query matches right now, for layouts that differ in more than style. */
+export function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const media = matchMedia(query)
+      media.addEventListener('change', listener)
+      return () => media.removeEventListener('change', listener)
+    },
+    () => matchMedia(query).matches,
+  )
+}
+
+/** The current time, refreshed every so often so that "12m ago" stays true. */
+export function useNow(everyMs = 60_000): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const timer = setInterval(tick, everyMs)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [everyMs])
+  return now
+}
+
+/** A choice remembered on this device between visits. */
+export function useStoredChoice<T extends string>(key: string, choices: readonly T[], fallback: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    const stored = localStorage.getItem(key) as T | null
+    return stored !== null && choices.includes(stored) ? stored : fallback
+  })
+  const choose = useCallback(
+    (next: T) => {
+      localStorage.setItem(key, next)
+      setValue(next)
+    },
+    [key],
+  )
+  return [value, choose]
 }

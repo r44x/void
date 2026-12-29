@@ -1,28 +1,17 @@
 import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { createApp } from '../../server/app.ts'
-import { openDb } from '../../server/db.ts'
+import { testServer } from '../../server/testing.ts'
 import { Clock } from '../../shared/hlc.ts'
 import { applyOp, emptyRecord, type Fields, type Op, type SyncRecord } from '../../shared/records.ts'
 import { syncAll, syncOnce, type Fetch } from './engine.ts'
 import { countOutbox, openLocalDb, persistWrite, readAllRecords, type LocalDb } from './localDb.ts'
 
-const info = { version: 'test', startedAt: '2026-01-01T00:00:00.000Z', boots: 1 }
 let seq = 0
 
 /** A real server on a temp folder, reached without a network. */
 function server(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'void-engine-'))
-  const db = openDb(dir)
-  t.after(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-  const app = createApp({ info, db })
+  const { app } = testServer(t)
   const fetchFn: Fetch = (url, init) => Promise.resolve(app.request(url, init))
   return { fetchFn }
 }
@@ -137,6 +126,7 @@ test('if the server database is replaced, the device sends everything again', as
   await phone.write('todos', 't1', { fields: { listId: 'l1', text: 'milk', done: true, position: 'a0' } })
   await phone.write('todos', 't2', { fields: { text: 'gone' } })
   await phone.write('todos', 't2', { deleted: true })
+  await phone.write('articleState', '41', { fields: { read: true, saved: true } })
   await syncAll(phone.db, first.fetchFn)
 
   const replacement = server(t)
@@ -147,4 +137,6 @@ test('if the server database is replaced, the device sends everything again', as
   const { remote } = await syncAll(desk.db, replacement.fetchFn)
   assert.deepEqual(Object.keys(await desk.visible()).sort(), ['l1', 't1', 't3'])
   assert.equal(remote.find((r: SyncRecord) => r.id === 't2')?.deleted, true, 'the delete is carried over too')
+  assert.ok(!remote.some((r: SyncRecord) => r.collection === 'articleState'), 'marks for the old database\'s articles are dropped, not re-sent')
+  assert.equal(await phone.db.get('records', ['articleState', '41']), undefined)
 })

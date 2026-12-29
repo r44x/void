@@ -64,3 +64,8 @@ export class Clock {
     return format(this.#ms, this.#counter, this.#node)
   }
 }
+
+/** The wall-clock time a stamp was issued at, in milliseconds since 1970. */
+export function stampTime(stamp: Stamp): number {
+  return Number(stamp.slice(0, 13))
+}

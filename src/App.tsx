@@ -1,10 +1,13 @@
 import { Link, usePath } from './router.tsx'
 import { useSyncStatus } from './sync/store.ts'
+import { formatDay } from './format.ts'
+import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { StatusView } from './views/StatusView.tsx'
 import { TodosView } from './views/TodosView.tsx'
+import { WeatherView } from './views/WeatherView.tsx'
 
-type View = 'home' | 'feeds' | 'todos' | 'status'
+type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status'
 
 const TABS: { id: View; path: string }[] = [
   { id: 'home', path: '/' },
@@ -14,10 +17,8 @@ const TABS: { id: View; path: string }[] = [
 
 function viewFromPath(path: string): View {
   const first = path.split('/')[1]
-  return first === 'feeds' || first === 'todos' || first === 'status' ? first : 'home'
+  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'status' ? first : 'home'
 }
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 
 function SyncBadge() {
   const { state, pending } = useSyncStatus()
@@ -32,13 +33,13 @@ export function App() {
   const view = viewFromPath(path)
 
   const tabs = TABS.map(({ id, path: to }) => (
-    <Link key={id} to={to} aria-current={view === id ? 'page' : undefined}>
+    <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
       {id}
     </Link>
   ))
 
   return (
-    <div className="app">
+    <div className={`app on-${view}`}>
       <header className="top">
         <h1>
           <Link to="/">VOID</Link>
@@ -47,7 +48,7 @@ export function App() {
           {tabs}
         </nav>
         <p className="top-status">
-          {dateFormat.format(new Date())} ·{' '}
+          {formatDay(new Date())} ·{' '}
           <Link to="/status" aria-label="Sync and device status">
             <SyncBadge />
           </Link>
@@ -56,13 +57,9 @@ export function App() {
 
       <main className={`view-${view}`}>
         {view === 'home' && <HomeView />}
-        {view === 'feeds' && (
-          <section>
-            <h2>Feeds</h2>
-            <p className="dim">The feed reader is not built yet.</p>
-          </section>
-        )}
+        {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'todos' && <TodosView listId={path.split('/')[2]} />}
+        {view === 'weather' && <WeatherView />}
         {view === 'status' && <StatusView />}
       </main>
 

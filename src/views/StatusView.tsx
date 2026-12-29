@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
+import { formatDayTime, formatSeconds } from '../format.ts'
 import { useInstall, useOnline, useServerCheck } from '../hooks.ts'
 import { useOfflineCopy } from '../pwa.ts'
 import { syncNow, useSyncStatus } from '../sync/store.ts'
-
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -48,7 +46,7 @@ export function StatusView() {
             {sync.pending === 0 ? <span className="dim">nothing</span> : <span className="warn">{sync.pending} changes, kept on this device</span>}
           </Row>
           <Row label="last synced">
-            {sync.lastSyncedAt ? dateTimeFormat.format(new Date(sync.lastSyncedAt)) : <span className="dim">never</span>}
+            {sync.lastSyncedAt ? formatDayTime(new Date(sync.lastSyncedAt)) : <span className="dim">never</span>}
           </Row>
         </dl>
       </section>
@@ -66,7 +64,7 @@ export function StatusView() {
             {server.reachable === null && <span className="dim">checking</span>}
             {server.reachable === true && <span className="ok">reachable</span>}
             {server.reachable === false && <span className="warn">out of reach</span>}
-            {server.lastReachedAt && <span className="dim"> · last answer {timeFormat.format(new Date(server.lastReachedAt))}</span>}
+            {server.lastReachedAt && <span className="dim"> · last answer {formatSeconds(new Date(server.lastReachedAt))}</span>}
           </Row>
           <Row label="secure (https)">
             {isSecureContext ? <span className="ok">yes</span> : <span className="warn">no, offline cannot work here</span>}
@@ -87,7 +85,7 @@ export function StatusView() {
               <span className="dim">no · use the browser menu, "Install app"</span>
             )}
           </Row>
-          <Row label="app built">{dateTimeFormat.format(new Date(__BUILD_TIME__))}</Row>
+          <Row label="app built">{formatDayTime(new Date(__BUILD_TIME__))}</Row>
         </dl>
       </section>
 
@@ -99,9 +97,42 @@ export function StatusView() {
         <dl>
           <Row label="version">{server.last?.version ?? <span className="dim">unknown</span>}</Row>
           <Row label="running since">
-            {server.last ? dateTimeFormat.format(new Date(server.last.startedAt)) : <span className="dim">unknown</span>}
+            {server.last ? formatDayTime(new Date(server.last.startedAt)) : <span className="dim">unknown</span>}
+          </Row>
+          {server.last?.feeds !== undefined && (
+            <Row label="holding">
+              {server.last.feeds} {server.last.feeds === 1 ? 'feed' : 'feeds'} · {server.last.articles ?? 0} articles
+            </Row>
+          )}
+          {server.last?.resizing === false && (
+            <Row label="pictures">
+              <span className="warn">cannot be shrunk on this server, so they are sent at full size</span>
+            </Row>
+          )}
+        </dl>
+      </section>
+
+      <section>
+        <h2>
+          <span>Backup and export</span>
+          <span>7 nights kept</span>
+        </h2>
+        <dl>
+          <Row label="last backup">
+            {server.last?.lastBackupAt ? formatDayTime(new Date(server.last.lastBackupAt)) : <span className="dim">none yet</span>}
+          </Row>
+          <Row label="your feeds">
+            <a className="action" href="/api/opml" download="void-feeds.opml">
+              download OPML
+            </a>
+          </Row>
+          <Row label="your todos">
+            <a className="action" href="/api/export/todos.json" download="void-todos.json">
+              download JSON
+            </a>
           </Row>
         </dl>
+        {server.reachable === false && <p className="dim hint">Downloads need the server, which is out of reach right now.</p>}
       </section>
 
       <section>
