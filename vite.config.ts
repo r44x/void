@@ -36,8 +36,8 @@ export default defineConfig({
         ],
         // What a long press on the installed app's icon offers. Their pictures come from scripts/make-shortcut-icons.mjs.
         shortcuts: [
-          { name: 'Add task', url: '/todos?add', icons: [{ src: 'shortcut-add.png', sizes: '192x192', type: 'image/png' }] },
-          { name: 'Lists', url: '/todos', icons: [{ src: 'shortcut-lists.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Add task', url: '/lists?add', icons: [{ src: 'shortcut-add.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Lists', url: '/lists', icons: [{ src: 'shortcut-lists.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Weather', url: '/weather', icons: [{ src: 'shortcut-weather.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Feeds', url: '/feeds', icons: [{ src: 'shortcut-feeds.png', sizes: '192x192', type: 'image/png' }] },
         ],

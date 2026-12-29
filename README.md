@@ -89,13 +89,17 @@ From 768px the top bar and the pages share one frame, 1400px at most, centred in
 
 A task can carry a note, as in Google Tasks: free text shown smaller and dimmer under the task, cut short after three lines on the lists page and two on Home. Pressing a task opens its text and its note together (pressing the note starts in the note); both are saved when focus leaves the pair, on Enter in the text, or on Ctrl+Enter in the note, and Escape saves nothing. The note is a field of its own on the `todos` record, so a note written on one device and a rename or a tick made on another both survive. Emptying the note removes it.
 
+## Addresses
+
+The lists are at `/lists` and `/lists/<list id>`. They were at `/todos` until 0.3.10; those addresses, with any `?add`, are sent on to the new ones, so old bookmarks and already-installed app shortcuts keep working.
+
 ## Notes lists
 
 A list is a checklist or, without checkboxes, a place for notes. A new list starts as a checklist; "turn into notes" under the list switches it, and "turn into a checklist" switches it back. In a notes list each line has a small square where the box would be, shows up to eight lines of its details (three on Home), and is never counted as "to do". Its tab shows how many notes it holds. On Home a note has nothing to tick, so pressing it opens the list. The kind is the `kind` field of the `lists` record; ticks made before the switch stay in the data and come back with the checkboxes.
 
 ## App shortcuts
 
-A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/todos?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.
+A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/lists?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.
 
 ## Backups
 

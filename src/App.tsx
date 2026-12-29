@@ -14,20 +14,21 @@ import { TodosView } from './views/TodosView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
 import { Steady } from './views/parts.tsx'
 
-type View = 'home' | 'feeds' | 'todos' | 'weather' | 'settings'
+type View = 'home' | 'feeds' | 'lists' | 'weather' | 'settings'
 
-// The lists live at /todos, as they always have, but the tab reads "lists".
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
   { id: 'home', path: '/', label: 'home', icon: 'home' },
   { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'feeds' },
-  { id: 'todos', path: '/todos', label: 'lists', icon: 'lists' },
+  { id: 'lists', path: '/lists', label: 'lists', icon: 'lists' },
 ]
 
 function viewFromPath(path: string): View {
   const first = path.split('/')[1]
   // Status was a screen of its own once; its old address is settings, and App sends it on to that part.
   if (first === 'status') return 'settings'
-  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'settings' ? first : 'home'
+  // The lists lived at /todos once; App sends those addresses on to /lists.
+  if (first === 'todos') return 'lists'
+  return first === 'feeds' || first === 'lists' || first === 'weather' || first === 'settings' ? first : 'home'
 }
 
 /** The day and the time, in the top bar. */
@@ -56,6 +57,11 @@ export function App() {
   useEffect(() => {
     if (oldStatus) navigate('/settings/status', { replace: true })
   }, [oldStatus])
+  // An old bookmark or app shortcut to /todos keeps its list and its "?add".
+  const oldLists = path.split('/')[1] === 'todos'
+  useEffect(() => {
+    if (oldLists) navigate(`/lists${location.pathname.slice('/todos'.length)}${location.search}`, { replace: true })
+  }, [oldLists])
   // Trouble is spelled out in the top bar, which on a phone leaves no room for the day and time as well.
   const { state } = useSyncStatus()
   const troubled = state === 'unreachable' || state === 'refused'
@@ -63,7 +69,7 @@ export function App() {
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
   const openTasks = useOpenTaskCount()
-  const waiting = { home: 0, feeds: unread, todos: openTasks, weather: 0, settings: 0 } satisfies Record<View, number>
+  const waiting = { home: 0, feeds: unread, lists: openTasks, weather: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
@@ -100,7 +106,7 @@ export function App() {
       <main className={`view-${view}`}>
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
-        {view === 'todos' && <TodosView listId={path.split('/')[2]} />}
+        {view === 'lists' && <TodosView listId={path.split('/')[2]} />}
         {view === 'weather' && <WeatherView />}
         {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}
       </main>

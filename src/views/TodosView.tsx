@@ -54,7 +54,7 @@ export function TodosView({ listId }: { listId?: string }) {
   const todosByList = useTodosByList()
   const mainId = useMainListId(lists)
   const selected = lists.find((list) => list.id === listId) ?? lists.find((list) => list.id === mainId)
-  // "/todos?add" is where the app's "Add task" shortcut leads: the list shown on Home, ready for typing.
+  // "/lists?add" is where the app's "Add task" shortcut leads: the list shown on Home, ready for typing.
   const adding = useQuery().has('add')
 
   return (
@@ -140,7 +140,7 @@ function ListTab({ list, current, done, total }: { list: List; current: boolean;
       }}
     >
       {/* Not draggable in the browser's own sense, which would cut our drag short. */}
-      <Link to={`/todos/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
+      <Link to={`/lists/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
         <Steady className="list-name">{list.name}</Steady>
         {/* How far along a checklist is ("2/6"), or how many notes there are ("6"). */}
         {total > 0 &&
@@ -168,7 +168,7 @@ function NewList() {
     const clean = name.trim()
     if (!clean) return
     setName('')
-    navigate(`/todos/${createList(clean)}`, { replace: true })
+    navigate(`/lists/${createList(clean)}`, { replace: true })
   }
   return (
     <form className="new-list" onSubmit={submit}>
@@ -264,7 +264,7 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
               className="warn"
               onClick={() => {
                 deleteList(list.id)
-                navigate('/todos', { replace: true })
+                navigate('/lists', { replace: true })
               }}
             >
               yes, delete

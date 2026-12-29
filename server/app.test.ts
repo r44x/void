@@ -69,7 +69,7 @@ test('static files: hashed assets are immutable, the page and other screens are 
   assert.equal(asset.status, 200)
   assert.match(asset.headers.get('cache-control') ?? '', /immutable/)
 
-  for (const path of ['/', '/feeds', '/todos']) {
+  for (const path of ['/', '/feeds', '/lists', '/lists/l1', '/todos']) {
     const page = await app.request(path)
     assert.equal(page.status, 200, path)
     assert.equal(page.headers.get('cache-control'), 'no-cache', path)

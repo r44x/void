@@ -116,7 +116,7 @@ function Todos() {
         <h2>Lists</h2>
         <p className="dim">No lists yet</p>
         <p>
-          <Link className="action" to="/todos">
+          <Link className="action" to="/lists">
             create a list
           </Link>
         </p>
@@ -127,7 +127,7 @@ function Todos() {
   return (
     <section className="home-todos">
       <h2>
-        <Link to={`/todos/${main.id}`}>{main.name}</Link>
+        <Link to={`/lists/${main.id}`}>{main.name}</Link>
       </h2>
       {todos.length === 0 && <p className="dim empty">{notes ? 'No notes here yet.' : 'Nothing on this list.'}</p>}
       <ul className="todo-list home-scroll" ref={listRef}>
@@ -135,7 +135,7 @@ function Todos() {
           notes ? (
             // A note has nothing to tick: pressing it opens the list, where it can be changed.
             <li key={todo.id}>
-              <Link className={todo.note ? 'todo-tick tall' : 'todo-tick'} to={`/todos/${main.id}`}>
+              <Link className={todo.note ? 'todo-tick tall' : 'todo-tick'} to={`/lists/${main.id}`}>
                 <span className="bullet dim" aria-hidden="true" />
                 <span className="todo-label">
                   <TodoText todo={todo} lines={3} />
