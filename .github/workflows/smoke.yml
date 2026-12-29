@@ -1,0 +1,85 @@
+name: smoke
+
+# Starts a published image on x86 and ARM and checks that it really works:
+# the page loads, a feed can be added, and a thumbnail comes back.
+# Runs after every image build, or by hand against any image.
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to check, such as ghcr.io/r44x/void:0.3.0
+        required: true
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    env:
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start the server
+        run: |
+          mkdir data && chmod 777 data
+          docker run -d --name void --platform "${{ matrix.platform }}" --user 1000:1000 \
+            -p 8080:8080 -v "$PWD/data:/data" "$IMAGE"
+          for attempt in $(seq 1 60); do
+            curl -fsS localhost:8080/api/status && exit 0
+            sleep 2
+          done
+          echo "The server did not answer" >&2
+          exit 1
+
+      - name: Load the page
+        run: curl -fsS localhost:8080/ | grep -qi '<!doctype html'
+
+      - name: Add a feed and wait for a thumbnail
+        run: |
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"url":"https://xkcd.com/atom.xml"}' localhost:8080/api/feeds
+          echo
+          for attempt in $(seq 1 60); do
+            id=$(curl -fsS localhost:8080/api/articles | jq '[.articles[] | select(.thumb)][0].id')
+            if [ "$id" != "null" ] && [ -n "$id" ]; then
+              type=$(curl -fsS -o thumb -w '%{content_type}' "localhost:8080/api/thumb/$id")
+              echo "Thumbnail $id: $type, $(stat -c %s thumb) bytes"
+              [ "$type" = "image/webp" ] && exit 0
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "No thumbnail was made" >&2
+          curl -fsS localhost:8080/api/articles | jq '{feeds, articles: (.articles | length)}'
+          exit 1
+
+      - name: Restart and check the data is still there
+        run: |
+          docker restart void
+          for attempt in $(seq 1 60); do
+            count=$(curl -fsS localhost:8080/api/articles | jq '.articles | length') && break
+            sleep 2
+          done
+          echo "Articles after restart: $count"
+          [ "${count:-0}" -gt 0 ]
+
+      - name: Server log
+        if: always()
+        run: docker logs void

@@ -1,6 +1,7 @@
 name: image
 
 # Builds the container image for x86 and ARM and publishes it to GitHub's registry.
+# Then starts the published image to check it works (see smoke.yml).
 # Runs when a version tag such as v0.1.0 is pushed, or by hand.
 on:
   push:
@@ -14,6 +15,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      pinned: ${{ steps.pin.outputs.pinned }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +54,15 @@ jobs:
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
 
       - name: Report the pinned image reference
+        id: pin
         run: |
+          echo "pinned=${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
           echo "### Image" >> "$GITHUB_STEP_SUMMARY"
           echo '`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}@${{ steps.push.outputs.digest }}`' >> "$GITHUB_STEP_SUMMARY"
           echo "PINNED=${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}@${{ steps.push.outputs.digest }}"
+
+  smoke:
+    needs: build
+    uses: ./.github/workflows/smoke.yml
+    with:
+      image: ${{ needs.build.outputs.pinned }}
