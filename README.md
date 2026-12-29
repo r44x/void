@@ -2,7 +2,7 @@
 
 A personal home page: weather, an RSS reader and plain task lists. It runs on a home server, installs on a phone as an app and keeps working offline.
 
-- **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them.
+- **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them; once everything is read, the latest articles stay there, dimmed, under "Latest".
 - **Feeds** is an RSS and Atom reader: one stream, newest first, with pictures, read and saved marks, and OPML import and export.
 - **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging.
 

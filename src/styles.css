@@ -1790,6 +1790,15 @@ main.view-weather {
   margin-top: 2px;
 }
 
+/* Read articles, shown when nothing is unread: dimmed the same way as in the feeds list. */
+.headline.read .headline-title {
+  color: var(--dim);
+}
+
+.headline.read .thumb {
+  opacity: 0.5;
+}
+
 .headline .thumb {
   width: var(--headline-thumb);
   height: var(--headline-thumb);

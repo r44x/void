@@ -14,7 +14,8 @@ import { WeatherPanel } from './WeatherView.tsx'
 const HEADLINES = 30
 
 /**
- * Home. On a large screen: weather, the newest unread headlines in the centre, and todos.
+ * Home. On a large screen: weather, the newest unread headlines in the centre (or, with nothing
+ * left to read, the newest ones already read), and todos.
  * On a phone: weather and todos only, since headlines have the Feeds tab to themselves.
  *
  * On a large screen the page is exactly as tall as the window: a column with more than fits
@@ -38,13 +39,15 @@ function Headlines() {
   const now = useNow()
   const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
   const unread = useMemo(() => articles.filter((article) => !marks.get(article.id)?.read), [articles, marks])
-  const shown = unread.slice(0, HEADLINES)
+  // With nothing left to read the column shows the latest articles anyway, as read, so it never stands empty.
+  const caughtUp = unread.length === 0 && articles.length > 0
+  const shown = (caughtUp ? articles : unread).slice(0, HEADLINES)
 
   return (
     <section className="headlines">
       <h2>
-        <Link to="/feeds">Unread</Link>
-        <span>{unread.length > shown.length ? `${shown.length} of ${unread.length}` : unread.length}</span>
+        <Link to="/feeds">{caughtUp ? 'Latest' : 'Unread'}</Link>
+        <span>{caughtUp ? 'all read' : unread.length > shown.length ? `${shown.length} of ${unread.length}` : unread.length}</span>
       </h2>
       <div className="home-scroll">
         {feeds.length === 0 ? (
@@ -57,11 +60,17 @@ function Headlines() {
             </p>
           </div>
         ) : shown.length === 0 ? (
-          <p className="dim empty">Nothing unread</p>
+          <p className="dim empty">No articles yet</p>
         ) : (
           <>
             {shown.map((article) => (
-              <Headline key={article.id} article={article} source={feedTitles.get(article.feedId) ?? ''} age={formatAge(article.publishedAt, now)} />
+              <Headline
+                key={article.id}
+                article={article}
+                read={caughtUp}
+                source={feedTitles.get(article.feedId) ?? ''}
+                age={formatAge(article.publishedAt, now)}
+              />
             ))}
             {unread.length > shown.length && (
               <Link className="more" to="/feeds">
@@ -75,10 +84,10 @@ function Headlines() {
   )
 }
 
-function Headline({ article, source, age }: { article: ArticleMeta; source: string; age: string }) {
+function Headline({ article, read, source, age }: { article: ArticleMeta; read: boolean; source: string; age: string }) {
   const [broken, setBroken] = useState(false)
   return (
-    <Link className="headline" to={`/feeds?a=${article.id}`}>
+    <Link className={read ? 'headline read' : 'headline'} to={`/feeds?a=${article.id}`}>
       <span className="row-text">
         <span className="headline-title">{article.title}</span>
         <span className="row-meta">
