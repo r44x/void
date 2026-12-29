@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { ACCENTS, applyAppearance, BACKGROUND, DEFAULT_APPEARANCE, FONTS, toAppearance } from './appearance.ts'
+import { ACCENTS, applyAppearance, BACKGROUND, DEFAULT_APPEARANCE, faviconFor, FONTS, toAppearance } from './appearance.ts'
 
 /** Relative luminance of "#rrggbb", as WCAG defines it. */
 function luminance(hex: string): number {
@@ -64,4 +64,15 @@ test('choices land on the root element, and the defaults leave no mark of theme,
   applyAppearance(DEFAULT_APPEARANCE, root)
   assert.equal(attributes.size, 0)
   assert.equal(properties.get('--accent-dark'), '#f2b84b')
+})
+
+test('the tab icon is the shipped drawing, in the chosen accent', () => {
+  const shipped = readFileSync(new URL('../public/favicon.svg', import.meta.url), 'utf8').trim()
+  const drawn = (accent: Parameters<typeof faviconFor>[0]) => decodeURIComponent(faviconFor(accent).replace('data:image/svg+xml,', ''))
+
+  assert.equal(drawn('amber').toLowerCase(), shipped.toLowerCase())
+  assert.ok(drawn('blue').includes('stroke="#7fb4ff"'))
+  assert.ok(faviconFor('blue').startsWith('data:image/svg+xml,'))
+  // No raw "#" may be left: in an address it would cut the drawing short.
+  assert.ok(!faviconFor('blue').includes('#'))
 })

@@ -73,6 +73,16 @@ type Root = {
   style: { setProperty(name: string, value: string): void }
 }
 
+/**
+ * The tab icon in the chosen accent, as an address a <link rel="icon"> can point at.
+ * The same drawing as public/favicon.svg: a ring on the dark page colour, whatever the theme, so it reads on any tab bar.
+ */
+export function faviconFor(accentId: AccentId): string {
+  const accent = ACCENTS.find((candidate) => candidate.id === accentId)!
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${BACKGROUND.dark}"/><circle cx="32" cy="32" r="16.8" fill="none" stroke="${accent.dark}" stroke-width="4.8"/></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`
+}
+
 /** Puts the choices on the page's root element, where styles.css reads them. */
 export function applyAppearance(appearance: Appearance, root: Root): void {
   const set = (name: string, value: string | null) => (value === null ? root.removeAttribute(name) : root.setAttribute(name, value))

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react'
-import { applyAppearance, BACKGROUND, DEFAULT_APPEARANCE, toAppearance, type Appearance } from './appearance.ts'
+import { applyAppearance, BACKGROUND, DEFAULT_APPEARANCE, faviconFor, toAppearance, type Appearance } from './appearance.ts'
 import { useCollection, writeMany } from './sync/store.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
@@ -24,6 +24,10 @@ function show(appearance: Appearance): void {
     const forLight = meta.media.includes('light')
     meta.content = appearance.theme === 'auto' ? (forLight ? BACKGROUND.light : BACKGROUND.dark) : BACKGROUND[appearance.theme]
   }
+  // The tab's icon wears the accent. The amber file in index.html stays as it is: it is what shows before this runs.
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  const drawn = appearance.accent === DEFAULT_APPEARANCE.accent ? '/favicon.svg' : faviconFor(appearance.accent)
+  if (icon && icon.getAttribute('href') !== drawn) icon.setAttribute('href', drawn)
 }
 
 /** Before anything is drawn: dress the page as it was last time on this device. */
