@@ -38,7 +38,7 @@ import {
   type List,
   type Todo,
 } from '../todos.ts'
-import { AddTodo, InlineEdit, taskCount, Tick } from './parts.tsx'
+import { AddTodo, InlineEdit, Tick } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -188,7 +188,6 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
         ) : (
           <span>{list.name}</span>
         )}
-        <span>{taskCount(todos.length - doneCount)}</span>
       </h2>
 
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}

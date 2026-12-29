@@ -59,6 +59,12 @@ Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by eac
 
 The icons are [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerrit Halfmann (MIT), taken as packaged by [icons-d2](https://icons.d2studio.dev/) and kept in `src/icons.tsx`, so there is no icon package to install. The set has no rain icon, so that one is drawn here in the same style. They are drawn in 2-unit squares on a 24-unit grid: use them at 24px or 48px to keep them sharp. The licence notice ships with the app as `/third-party-notices.txt`.
 
+## Settings
+
+The look is chosen at `/settings`, reached from the sliders icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts and three densities. The choices and what each one means are in `src/appearance.ts`; they are kept as four records in the synced `settings` collection (`theme`, `accent`, `font`, `density`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
+
+`styles.css` reads the choices from the root element: `data-theme` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
+
 ## Backups
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The Status screen offers the feeds as OPML and the todos as JSON.

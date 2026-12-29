@@ -146,9 +146,9 @@ export function StatusView() {
       </section>
 
       <p className="dim hint">
-        Icons are Pixelarticons by Gerrit Halfmann, under the MIT licence:{' '}
+        Icons are Pixelarticons by Gerrit Halfmann, under the MIT licence. The fonts are under the SIL Open Font License:{' '}
         <a href="/third-party-notices.txt" target="_blank" rel="noopener">
-          read the notice
+          read the notices
         </a>
         .
       </p>

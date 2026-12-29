@@ -1,14 +1,17 @@
 import { Link, usePath } from './router.tsx'
+import { useAppearanceOnPage } from './appearanceStore.ts'
 import { useSyncStatus } from './sync/store.ts'
-import { formatDay } from './format.ts'
+import { formatDay, formatTime } from './format.ts'
+import { useMinute } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
+import { SettingsView } from './views/SettingsView.tsx'
 import { StatusView } from './views/StatusView.tsx'
 import { TodosView } from './views/TodosView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
 
-type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status'
+type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status' | 'settings'
 
 // The lists live at /todos, as they always have, but the tab reads "lists".
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
@@ -19,7 +22,17 @@ const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
 
 function viewFromPath(path: string): View {
   const first = path.split('/')[1]
-  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'status' ? first : 'home'
+  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'status' || first === 'settings' ? first : 'home'
+}
+
+/** The day and the time, in the top bar. */
+function Clock() {
+  const now = useMinute()
+  return (
+    <span className="top-when">
+      {formatDay(now)} <time className="top-clock">{formatTime(now)}</time> ·{' '}
+    </span>
+  )
 }
 
 function SyncBadge() {
@@ -33,6 +46,10 @@ function SyncBadge() {
 export function App() {
   const path = usePath()
   const view = viewFromPath(path)
+  // Trouble is spelled out in the top bar, which on a phone leaves no room for the day and time as well.
+  const { state } = useSyncStatus()
+  const troubled = state === 'unreachable' || state === 'refused'
+  useAppearanceOnPage()
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
@@ -50,12 +67,15 @@ export function App() {
         <nav className="top-nav" aria-label="Sections">
           {tabs}
         </nav>
-        <p className="top-status">
-          {formatDay(new Date())} ·{' '}
+        <p className={troubled ? 'top-status troubled' : 'top-status'}>
+          <Clock />
           <Link to="/status" aria-label="Sync and device status">
             <SyncBadge />
           </Link>
         </p>
+        <Link className="top-settings" to="/settings" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined}>
+          <Icon name="sliders" />
+        </Link>
       </header>
 
       <main className={`view-${view}`}>
@@ -64,6 +84,7 @@ export function App() {
         {view === 'todos' && <TodosView listId={path.split('/')[2]} />}
         {view === 'weather' && <WeatherView />}
         {view === 'status' && <StatusView />}
+        {view === 'settings' && <SettingsView />}
       </main>
 
       <nav className="tabs" aria-label="Sections">

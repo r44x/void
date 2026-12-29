@@ -29,24 +29,19 @@ export function InlineEdit(props: { initial: string; label: string; onCommit: (v
   )
 }
 
-/** "1 task", "3 tasks": how a list's count of tasks still to do is worded. */
-export function taskCount(open: number): string {
-  return open === 1 ? '1 task' : `${open} tasks`
-}
-
 /** The box before a task: empty while it is to do, ticked once it is done. */
 export function Tick({ done }: { done: boolean }) {
   return <Icon name={done ? 'checkbox-on' : 'checkbox'} />
 }
 
 /** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
-export function AddTodo({ listId }: { listId: string }) {
+export function AddTodo({ listId, onAdded }: { listId: string; onAdded?: (id: string) => void }) {
   const [text, setText] = useState('')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const clean = text.trim()
     if (!clean) return
-    addTodo(listId, clean)
+    onAdded?.(addTodo(listId, clean))
     setText('')
   }
   return (

@@ -140,6 +140,30 @@ export function useNow(everyMs = 60_000): number {
   return now
 }
 
+/** The current time for a clock that shows minutes: it changes as each minute begins. */
+export function useMinute(): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => {
+      setNow(Date.now())
+      // A little past the minute, so a timer that fires early cannot show the old one again.
+      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50)
+    }
+    const wake = () => {
+      clearTimeout(timer)
+      tick()
+    }
+    tick()
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [])
+  return now
+}
+
 /** A choice remembered on this device between visits. */
 export function useStoredChoice<T extends string>(key: string, choices: readonly T[], fallback: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => {

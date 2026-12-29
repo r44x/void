@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMarks } from '../feeds/marks.ts'
 import { useArticles, useFeeds } from '../feeds/store.ts'
 import { thumbUrl } from '../feeds/thumbs.ts'
@@ -7,14 +7,18 @@ import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo, taskCount, Tick } from './parts.tsx'
+import { AddTodo, Tick } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
-const HEADLINES = 10
+/** More than a window shows at once: the column scrolls. */
+const HEADLINES = 30
 
 /**
  * Home. On a large screen: weather, the newest unread headlines in the centre, and todos.
  * On a phone: weather and todos only, since headlines have the Feeds tab to themselves.
+ *
+ * On a large screen the page is exactly as tall as the window: a column with more than fits
+ * scrolls on its own (the `home-scroll` parts), under its heading, and the page never does.
  */
 export function HomeView() {
   const wide = useMediaQuery('(min-width: 1024px)')
@@ -42,29 +46,31 @@ function Headlines() {
         <Link to="/feeds">Unread</Link>
         <span>{unread.length > shown.length ? `${shown.length} of ${unread.length}` : unread.length}</span>
       </h2>
-      {feeds.length === 0 ? (
-        <div className="empty">
-          <p className="dim">No feeds yet</p>
-          <p>
-            <Link className="action" to="/feeds/manage">
-              add your first feed
-            </Link>
-          </p>
-        </div>
-      ) : shown.length === 0 ? (
-        <p className="dim empty">Nothing unread</p>
-      ) : (
-        <>
-          {shown.map((article) => (
-            <Headline key={article.id} article={article} source={feedTitles.get(article.feedId) ?? ''} age={formatAge(article.publishedAt, now)} />
-          ))}
-          {unread.length > shown.length && (
-            <Link className="more" to="/feeds">
-              {unread.length - shown.length} more unread ›
-            </Link>
-          )}
-        </>
-      )}
+      <div className="home-scroll">
+        {feeds.length === 0 ? (
+          <div className="empty">
+            <p className="dim">No feeds yet</p>
+            <p>
+              <Link className="action" to="/feeds/manage">
+                add your first feed
+              </Link>
+            </p>
+          </div>
+        ) : shown.length === 0 ? (
+          <p className="dim empty">Nothing unread</p>
+        ) : (
+          <>
+            {shown.map((article) => (
+              <Headline key={article.id} article={article} source={feedTitles.get(article.feedId) ?? ''} age={formatAge(article.publishedAt, now)} />
+            ))}
+            {unread.length > shown.length && (
+              <Link className="more" to="/feeds">
+                {unread.length - shown.length} more unread ›
+              </Link>
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }
@@ -91,6 +97,16 @@ function Todos() {
   const todosByList = useTodosByList()
   const mainId = useMainListId(lists)
   const main = lists.find((list) => list.id === mainId)
+  const todos = main ? (todosByList.get(main.id) ?? []) : []
+
+  // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
+  const listRef = useRef<HTMLUListElement>(null)
+  const added = useRef<string | null>(null)
+  useEffect(() => {
+    if (!added.current || !todos.some((todo) => todo.id === added.current)) return
+    added.current = null
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
+  }, [todos])
 
   if (!main) {
     return (
@@ -106,16 +122,13 @@ function Todos() {
     )
   }
 
-  const todos = todosByList.get(main.id) ?? []
-
   return (
     <section className="home-todos">
       <h2>
         <Link to={`/todos/${main.id}`}>{main.name}</Link>
-        <span>{taskCount(todos.filter((todo) => !todo.done).length)}</span>
       </h2>
       {todos.length === 0 && <p className="dim empty">Nothing on this list.</p>}
-      <ul className="todo-list">
+      <ul className="todo-list home-scroll" ref={listRef}>
         {todos.map((todo) => (
           <li key={todo.id}>
             <button type="button" role="checkbox" aria-checked={todo.done} className="todo-tick" onClick={() => setTodoDone(todo.id, !todo.done)}>
@@ -127,7 +140,7 @@ function Todos() {
           </li>
         ))}
       </ul>
-      <AddTodo listId={main.id} />
+      <AddTodo listId={main.id} onAdded={(id) => (added.current = id)} />
     </section>
   )
 }

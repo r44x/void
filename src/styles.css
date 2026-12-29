@@ -1,28 +1,112 @@
+/*
+ * The look can be changed in Settings (src/appearance.ts). The page's root element carries the choices:
+ * data-theme ("dark" or "light"; absent means follow the device), data-density ("compact" or "roomy";
+ * absent means normal), and the custom properties --accent-dark, --accent-light and --ui-font.
+ */
 :root {
   color-scheme: dark light;
+  --accent-dark: #f2b84b;
+  --accent-light: #8a5a00;
+  --ui-font: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --bg: #0b0b0c;
   --text: #e8e6e1;
   --dim: #8f8d88;
   --rule: #262624;
-  --accent: #f2b84b;
+  --accent: var(--accent-dark);
   --warn: #ff8a70;
   /* Long-form text is a touch softer than interface text. */
   --body: #d9d6cf;
   /* The selected row. */
   --raised: #191917;
   --tabs-height: 64px;
+
+  /* Sizes that follow the density setting. */
+  /* A line that can be pressed: a task, a list, a word-button. */
+  --row: 44px;
+  /* An article in the stream, and its picture. */
+  --feed-row: 80px;
+  --feed-thumb: 64px;
+  /* A headline on Home, and its picture. */
+  --headline: 64px;
+  --headline-thumb: 48px;
+  /* An hour or a day of weather. */
+  --wrow: 28px;
+  /* Between sections. */
+  --gap: 24px;
 }
 
+/* The light colours, twice: when the device asks for them and nothing overrides it, and when Settings says light. */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme='dark']) {
     --bg: #f4f2ec;
     --text: #1a1917;
     --dim: #66635c;
     --rule: #d9d5cb;
-    --accent: #8a5a00;
+    --accent: var(--accent-light);
     --warn: #b3321a;
     --body: #2a2926;
     --raised: #e8e5dc;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f2ec;
+  --text: #1a1917;
+  --dim: #66635c;
+  --rule: #d9d5cb;
+  --accent: var(--accent-light);
+  --warn: #b3321a;
+  --body: #2a2926;
+  --raised: #e8e5dc;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-density='compact'] {
+  --row: 36px;
+  --feed-row: 64px;
+  --feed-thumb: 48px;
+  --headline: 52px;
+  --headline-thumb: 40px;
+  --wrow: 26px;
+  --gap: 16px;
+}
+
+:root[data-density='roomy'] {
+  --row: 52px;
+  --feed-row: 92px;
+  --feed-thumb: 72px;
+  --headline: 76px;
+  --headline-thumb: 56px;
+  --wrow: 32px;
+  --gap: 32px;
+}
+
+/* Under a finger, compact still leaves something to hit. */
+@media (pointer: coarse) {
+  :root[data-density='compact'] {
+    --row: 40px;
+  }
+}
+
+/* Articles are a little shorter where the stream has a pane to itself. */
+@media (min-width: 1024px) {
+  :root {
+    --feed-row: 72px;
+    --feed-thumb: 56px;
+  }
+
+  :root[data-density='compact'] {
+    --feed-row: 60px;
+    --feed-thumb: 44px;
+  }
+
+  :root[data-density='roomy'] {
+    --feed-row: 84px;
+    --feed-thumb: 64px;
   }
 }
 
@@ -38,7 +122,9 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--ui-font);
+  /* Figures line up in columns in any font. */
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   line-height: 20px;
   -webkit-text-size-adjust: 100%;
@@ -91,8 +177,47 @@ a {
 }
 
 .top-status {
+  min-width: 0;
   margin-left: auto;
+  overflow: hidden;
   color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-clock {
+  color: var(--text);
+}
+
+/* The way into Settings, kept close to the status it sits beside. */
+.top-settings {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 32px;
+  min-height: 44px;
+  margin-left: -20px;
+  color: var(--dim);
+}
+
+.top-settings[aria-current='page'] {
+  color: var(--accent);
+}
+
+/* On a phone, sync trouble needs the room the day and time take; the phone shows its own clock anyway. */
+@media (max-width: 479px) {
+  .top {
+    column-gap: 20px;
+  }
+
+  .top-settings {
+    margin-left: -8px;
+  }
+
+  .top-status.troubled .top-when {
+    display: none;
+  }
 }
 
 .top-nav {
@@ -142,7 +267,7 @@ a {
 main {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--gap);
   max-width: 640px;
   padding-top: 8px;
 }
@@ -163,7 +288,7 @@ section h2 {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .row dt {
@@ -327,7 +452,7 @@ a.action {
 
 button.mark {
   min-width: 44px;
-  min-height: 44px;
+  min-height: var(--row);
   margin-left: -8px;
   padding-left: 8px;
   text-align: left;
@@ -338,7 +463,7 @@ button.mark {
 .add {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .todo-row {
@@ -360,7 +485,7 @@ button.mark {
 .todo-label {
   flex: 1;
   min-width: 0;
-  padding: 12px 0;
+  padding: calc((var(--row) - 20px) / 2) 0;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -398,7 +523,7 @@ h2 .edit {
 .handle {
   flex: none;
   min-width: 44px;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .del {
@@ -420,7 +545,7 @@ h2 .edit {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 /* ---- the todos screen ---- */
@@ -473,7 +598,7 @@ main.view-todos {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--dim);
 }
 
@@ -499,7 +624,7 @@ main.view-todos {
 
 .new-list input {
   width: 12ch;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .list-actions {
@@ -512,7 +637,7 @@ main.view-todos {
 }
 
 .list-actions button {
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--dim);
 }
 
@@ -561,7 +686,7 @@ main.view-todos {
     display: block;
     flex: none;
     width: 32px;
-    line-height: 44px;
+    line-height: var(--row);
     text-align: right;
     letter-spacing: 0.1em;
     cursor: grab;
@@ -611,7 +736,7 @@ main.view-feeds {
 .modes button,
 .mark-all,
 .scope button {
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--dim);
   text-align: left;
 }
@@ -659,7 +784,7 @@ main.view-feeds {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .picker a[aria-current='true'] {
@@ -688,11 +813,11 @@ main.view-feeds {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 80px;
+  height: var(--feed-row);
   border-bottom: 1px solid var(--rule);
   /* Rows far off screen are not laid out until they are scrolled near. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 80px;
+  contain-intrinsic-size: auto var(--feed-row);
 }
 
 .row-text {
@@ -732,8 +857,8 @@ main.view-feeds {
 
 .thumb {
   flex: none;
-  width: 64px;
-  height: 64px;
+  width: var(--feed-thumb);
+  height: var(--feed-thumb);
   object-fit: cover;
   background: var(--raised);
 }
@@ -764,7 +889,7 @@ main.view-feeds {
   align-items: center;
   gap: 8px;
   min-width: 88px;
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--dim);
   text-align: left;
 }
@@ -790,8 +915,8 @@ main.view-feeds {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  line-height: 44px;
+  min-height: var(--row);
+  line-height: var(--row);
 }
 
 /* Always the same shape, so the text below never moves when the picture arrives. */
@@ -1013,10 +1138,8 @@ main.view-feeds {
   }
 
   .a-row {
-    height: 72px;
     margin: 0 -12px;
     padding: 0 12px;
-    contain-intrinsic-size: auto 72px;
   }
 
   .a-row[aria-current='true'] {
@@ -1025,11 +1148,6 @@ main.view-feeds {
 
   .row-meta {
     margin-top: 2px;
-  }
-
-  .thumb {
-    width: 56px;
-    height: 56px;
   }
 
   .reader {
@@ -1063,7 +1181,7 @@ main.view-feeds {
 .manage {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--gap);
   max-width: 640px;
   padding-top: 8px;
 }
@@ -1111,9 +1229,9 @@ main.view-feeds {
 
 .feed-actions button,
 .list-actions a {
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--dim);
-  line-height: 44px;
+  line-height: var(--row);
 }
 
 .feed-actions button.warn {
@@ -1128,6 +1246,8 @@ main.view-feeds {
 
 /* ---- scrollbars of inner panes: a thin line, no arrows ---- */
 
+.home-scroll::-webkit-scrollbar,
+.home > .weather::-webkit-scrollbar,
 .stream::-webkit-scrollbar,
 .reader::-webkit-scrollbar,
 .picker::-webkit-scrollbar,
@@ -1137,6 +1257,8 @@ main.view-feeds {
   height: 6px;
 }
 
+.home-scroll::-webkit-scrollbar-thumb,
+.home > .weather::-webkit-scrollbar-thumb,
 .stream::-webkit-scrollbar-thumb,
 .reader::-webkit-scrollbar-thumb,
 .picker::-webkit-scrollbar-thumb,
@@ -1146,6 +1268,8 @@ main.view-feeds {
 }
 
 @supports not selector(::-webkit-scrollbar) {
+  .home-scroll,
+  .home > .weather,
   .stream,
   .reader,
   .picker,
@@ -1153,6 +1277,94 @@ main.view-feeds {
   .article-body table {
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
+  }
+}
+
+/* ---- settings ---- */
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  color: var(--dim);
+  text-align: left;
+}
+
+.choice[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* A colour as it will look on this page, light or dark. */
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--sw-dark);
+  background: light-dark(var(--sw-light), var(--sw-dark));
+}
+
+.font-choice {
+  gap: 16px;
+  width: 100%;
+}
+
+.font-name {
+  flex: none;
+  width: 232px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-sample {
+  flex: none;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.font-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-more {
+  margin-top: 0;
+}
+
+@media (max-width: 599px) {
+  /* On a phone the choices go under their label, with the whole width to themselves. */
+  .pick {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-top: 8px;
+  }
+
+  .pick dt {
+    width: auto;
+  }
+
+  .font-sample {
+    display: none;
+  }
+
+  .font-name {
+    width: auto;
   }
 }
 
@@ -1169,7 +1381,7 @@ main.view-weather {
 .w-side {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--gap);
   max-width: 640px;
 }
 
@@ -1185,7 +1397,7 @@ main.view-weather {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 64px;
+  height: var(--headline);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -1201,14 +1413,14 @@ main.view-weather {
 }
 
 .headline .thumb {
-  width: 48px;
-  height: 48px;
+  width: var(--headline-thumb);
+  height: var(--headline-thumb);
 }
 
 .more {
   display: block;
   color: var(--dim);
-  line-height: 44px;
+  line-height: var(--row);
 }
 
 @media (min-width: 768px) {
@@ -1222,9 +1434,51 @@ main.view-weather {
 }
 
 @media (min-width: 1024px) {
+  .app.on-home {
+    padding-bottom: 0;
+  }
+
+  /* The page fills the window below the top bar and never scrolls: a column that has more than fits scrolls on its own. */
   .home {
     grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr) minmax(260px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     max-width: 1400px;
+    height: calc(100dvh - 80px);
+  }
+
+  .home > section {
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  /* Headlines and tasks keep their heading in place, and tasks their "add" line; only the rows between move. */
+  .headlines,
+  .home-todos {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .headlines > :not(.home-scroll),
+  .home-todos > :not(.home-scroll) {
+    flex: none;
+  }
+
+  /* Room at the sides for focus rings, and a place kept for the scrollbar so rows do not shift when it appears. */
+  .home-scroll,
+  .home > .weather {
+    margin: 0 -12px;
+    padding: 0 6px 0 12px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .home-scroll {
+    min-height: 0;
+  }
+
+  /* A scrolling column clips what it paints, so focus rings are drawn inside the rows. */
+  .home-scroll :focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -1292,7 +1546,7 @@ main.view-weather {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 28px;
+  height: var(--wrow);
 }
 
 .wrows.hours {
@@ -1343,7 +1597,7 @@ main.view-weather {
 }
 
 .w-foot a {
-  line-height: 44px;
+  line-height: var(--row);
 }
 
 .w-extra {
@@ -1356,7 +1610,7 @@ main.view-weather {
 
 .w-extra button {
   flex: none;
-  min-height: 44px;
+  min-height: var(--row);
   color: var(--text);
 }
 
@@ -1366,13 +1620,13 @@ main.view-weather {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .place-name {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--row);
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -1391,7 +1645,7 @@ main.view-weather {
 }
 
 .place-actions button {
-  min-height: 44px;
+  min-height: var(--row);
 }
 
 .found {
