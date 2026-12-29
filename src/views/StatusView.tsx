@@ -144,6 +144,14 @@ export function StatusView() {
           <li>Turn airplane mode off. The count should drop to "synced" and the change appear on your other devices.</li>
         </ol>
       </section>
+
+      <p className="dim hint">
+        Icons are Pixelarticons by Gerrit Halfmann, under the MIT licence:{' '}
+        <a href="/third-party-notices.txt" target="_blank" rel="noopener">
+          read the notice
+        </a>
+        .
+      </p>
     </>
   )
 }

@@ -1,8 +1,23 @@
 import { useEffect, useState } from 'react'
 import { formatDayTime, formatTime } from '../format.ts'
 import { useNow, useOnline } from '../hooks.ts'
+import { Icon } from '../icons.tsx'
 import { Link } from '../router.tsx'
-import { daysAhead, degrees, everyNth, hoursAhead, placeHour, placeTime, placeWeekday, sky, skyWord, type Forecast, type FoundPlace } from '../weather/forecast.ts'
+import {
+  daysAhead,
+  degrees,
+  everyNth,
+  hoursAhead,
+  isNight,
+  placeHour,
+  placeTime,
+  placeWeekday,
+  sky,
+  skyIcon,
+  skyWord,
+  type Forecast,
+  type FoundPlace,
+} from '../weather/forecast.ts'
 import { addPlace, refreshForecast, removePlace, searchPlaces, useChosenPlace, useForecast, usePlaces, type ForecastState, type Place } from '../weather/store.ts'
 
 const HOUR = 3_600_000
@@ -15,16 +30,32 @@ function AsOf({ forecast, now }: { forecast: Forecast; now: number }) {
   return <span className={old ? 'warn' : 'dim'}>as of {sameDay ? formatTime(forecast.fetchedAt) : formatDayTime(forecast.fetchedAt)}</span>
 }
 
-/** The big temperature and the line of words beside it. */
+/**
+ * The picture for a sky. A sky we have no picture for leaves its place empty, so columns stay in line.
+ * It is given a label only where no words beside it already name the sky.
+ */
+function Sky({ code, night = false, size = 24, label }: { code: number; night?: boolean; size?: number; label?: string }) {
+  const name = skyIcon(code, night)
+  if (!name) return <span className="icon" style={{ width: size, height: size }} />
+  return <Icon name={name} size={size} label={label} />
+}
+
+/** An hour is day or night by its middle, so the hour the sun sets in is not dark from its first minute. */
+const hourIsNight = (forecast: Forecast, at: number) => isNight(forecast, at + HOUR / 2)
+
+/** The sky, the big temperature and the line of words beside it. */
 function Now({ forecast }: { forecast: Forecast }) {
   const { current } = forecast
   return (
     <div className="now">
+      <Sky code={current.code} night={isNight(forecast, current.at)} size={48} />
       <p className="now-temp">{degrees(current.temperature)}</p>
       <div>
         <p>{sky(current.code)}</p>
-        <p className="dim">
-          feels {degrees(current.feels)} · wind {Math.round(current.wind)} km/h
+        {/* Two pieces, so that in a narrow column the line breaks between them and not inside one. */}
+        <p className="dim now-more">
+          <span>feels {degrees(current.feels)}</span>
+          <span>wind {Math.round(current.wind)} km/h</span>
         </p>
       </div>
     </div>
@@ -38,6 +69,7 @@ function Days({ forecast, now, full = false }: { forecast: Forecast; now: number
       {days.map((day, i) => (
         <li key={day.at}>
           <span className="w-when dim">{i === 0 && full ? 'Today' : placeWeekday(forecast.timezone, day.at + 12 * HOUR)}</span>
+          <Sky code={day.code} />
           <span className="w-sky dim">{full ? sky(day.code) : skyWord(day.code)}</span>
           {full && <span className="w-rain dim">{chance(day.rainChance)}</span>}
           <span className="w-num">{degrees(day.high)}</span>
@@ -119,6 +151,7 @@ export function WeatherPanel({ rows }: { rows: boolean }) {
                     {placeHour(forecast.timezone, hour.at)}
                     {rows ? ':00' : 'h'}
                   </span>
+                  <Sky code={hour.code} night={hourIsNight(forecast, hour.at)} label={sky(hour.code)} />
                   <span className="w-num">{degrees(hour.temperature)}</span>
                   <span className="w-rain dim">
                     {rows && hour.rainChance !== null && 'rain '}
@@ -197,6 +230,7 @@ export function WeatherView() {
               {hours.map((hour) => (
                 <li key={hour.at}>
                   <span className="w-when dim">{placeHour(forecast.timezone, hour.at)}:00</span>
+                  <Sky code={hour.code} night={hourIsNight(forecast, hour.at)} />
                   <span className="w-num">{degrees(hour.temperature)}</span>
                   <span className="w-sky dim">{sky(hour.code)}</span>
                   <span className="w-rain dim">{chance(hour.rainChance)}</span>
@@ -287,9 +321,7 @@ function Places({ places, chosen, onChoose }: { places: Place[]; chosen: Place |
         ))}
       </ul>
       <form className="add" role="search" onSubmit={(event) => event.preventDefault()}>
-        <span className="mark dim" aria-hidden="true">
-          {' + '}
-        </span>
+        <Icon name="plus" className="mark dim" />
         <input
           aria-label="Search for a place to add"
           placeholder="add a place: type a town or city"

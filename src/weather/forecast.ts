@@ -147,42 +147,68 @@ export function everyNth<T>(items: T[], step: number, count: number): T[] {
   return items.filter((_, i) => i % step === 0).slice(0, count)
 }
 
+/** What the sky is doing, as coarsely as an icon can show it. */
+type SkyKind = 'clear' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
+
 // WMO weather interpretation codes, as Open-Meteo reports them.
-const SKIES: Record<number, [long: string, short: string]> = {
-  0: ['Clear', 'clear'],
-  1: ['Mostly clear', 'clear'],
-  2: ['Partly cloudy', 'cloud'],
-  3: ['Overcast', 'cloud'],
-  45: ['Fog', 'fog'],
-  48: ['Freezing fog', 'fog'],
-  51: ['Light drizzle', 'drizzle'],
-  53: ['Drizzle', 'drizzle'],
-  55: ['Heavy drizzle', 'drizzle'],
-  56: ['Freezing drizzle', 'drizzle'],
-  57: ['Freezing drizzle', 'drizzle'],
-  61: ['Light rain', 'rain'],
-  63: ['Rain', 'rain'],
-  65: ['Heavy rain', 'rain'],
-  66: ['Freezing rain', 'rain'],
-  67: ['Freezing rain', 'rain'],
-  71: ['Light snow', 'snow'],
-  73: ['Snow', 'snow'],
-  75: ['Heavy snow', 'snow'],
-  77: ['Snow grains', 'snow'],
-  80: ['Light showers', 'showers'],
-  81: ['Showers', 'showers'],
-  82: ['Heavy showers', 'showers'],
-  85: ['Snow showers', 'snow'],
-  86: ['Heavy snow showers', 'snow'],
-  95: ['Thunderstorm', 'storm'],
-  96: ['Thunderstorm with hail', 'storm'],
-  99: ['Thunderstorm with hail', 'storm'],
+const SKIES: Record<number, [long: string, short: string, kind: SkyKind]> = {
+  0: ['Clear', 'clear', 'clear'],
+  1: ['Mostly clear', 'clear', 'clear'],
+  2: ['Partly cloudy', 'cloud', 'partly'],
+  3: ['Overcast', 'cloud', 'cloud'],
+  45: ['Fog', 'fog', 'fog'],
+  48: ['Freezing fog', 'fog', 'fog'],
+  51: ['Light drizzle', 'drizzle', 'rain'],
+  53: ['Drizzle', 'drizzle', 'rain'],
+  55: ['Heavy drizzle', 'drizzle', 'rain'],
+  56: ['Freezing drizzle', 'drizzle', 'rain'],
+  57: ['Freezing drizzle', 'drizzle', 'rain'],
+  61: ['Light rain', 'rain', 'rain'],
+  63: ['Rain', 'rain', 'rain'],
+  65: ['Heavy rain', 'rain', 'rain'],
+  66: ['Freezing rain', 'rain', 'rain'],
+  67: ['Freezing rain', 'rain', 'rain'],
+  71: ['Light snow', 'snow', 'snow'],
+  73: ['Snow', 'snow', 'snow'],
+  75: ['Heavy snow', 'snow', 'snow'],
+  77: ['Snow grains', 'snow', 'snow'],
+  80: ['Light showers', 'showers', 'rain'],
+  81: ['Showers', 'showers', 'rain'],
+  82: ['Heavy showers', 'showers', 'rain'],
+  85: ['Snow showers', 'snow', 'snow'],
+  86: ['Heavy snow showers', 'snow', 'snow'],
+  95: ['Thunderstorm', 'storm', 'storm'],
+  96: ['Thunderstorm with hail', 'storm', 'storm'],
+  99: ['Thunderstorm with hail', 'storm', 'storm'],
 }
 
 /** "Partly cloudy" */
 export const sky = (code: number): string => SKIES[code]?.[0] ?? 'Unknown'
 /** One word for tight rows: "cloud" */
 export const skyWord = (code: number): string => SKIES[code]?.[1] ?? '—'
+
+export type SkyIcon = 'sun' | 'moon' | 'cloud-sun' | 'cloud-moon' | 'cloud' | 'waves' | 'rain' | 'snowflake' | 'zap'
+
+const SKY_ICONS: Record<SkyKind, SkyIcon> = { clear: 'sun', partly: 'cloud-sun', cloud: 'cloud', fog: 'waves', rain: 'rain', snow: 'snowflake', storm: 'zap' }
+
+/** The icon for a sky, or null for a code we do not know. After dark a clear sky shows the moon, not the sun. */
+export function skyIcon(code: number, night = false): SkyIcon | null {
+  const kind = SKIES[code]?.[2]
+  if (!kind) return null
+  if (night && kind === 'clear') return 'moon'
+  if (night && kind === 'partly') return 'cloud-moon'
+  return SKY_ICONS[kind]
+}
+
+/**
+ * Whether the sun is down at the place at that moment. A forecast that does not say when the
+ * sun rises and sets (or says nonsense, as near the poles) is taken as day.
+ */
+export function isNight(forecast: Forecast, at: number): boolean {
+  const lit = forecast.days.filter((day): day is typeof day & { sunrise: number; sunset: number } => day.sunrise !== null && day.sunset !== null && day.sunset > day.sunrise)
+  if (lit.length === 0) return false
+  return !lit.some((day) => at >= day.sunrise && at < day.sunset)
+}
 
 /** "4°". Never "-0°". */
 export function degrees(value: number): string {

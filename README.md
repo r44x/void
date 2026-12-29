@@ -55,6 +55,10 @@ The server fetches every feed each half hour and keeps the articles. Devices onl
 
 Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by each device with the place's coordinates rounded to two decimals. Saved places sync between devices. The last forecast stays on the device and is shown, with its time, when offline.
 
+## Icons
+
+The icons are [Pixelarticons](https://github.com/halfmage/pixelarticons) by Gerrit Halfmann (MIT), taken as packaged by [icons-d2](https://icons.d2studio.dev/) and kept in `src/icons.tsx`, so there is no icon package to install. The set has no rain icon, so that one is drawn here in the same style. They are drawn in 2-unit squares on a 24-unit grid: use them at 24px or 48px to keep them sharp. The licence notice ships with the app as `/third-party-notices.txt`.
+
 ## Backups
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The Status screen offers the feeds as OPML and the todos as JSON.

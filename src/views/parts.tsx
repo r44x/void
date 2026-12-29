@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
+import { Icon } from '../icons.tsx'
 import { addTodo } from '../todos.ts'
 
 /** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
@@ -28,12 +29,17 @@ export function InlineEdit(props: { initial: string; label: string; onCommit: (v
   )
 }
 
-/** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
 /** "1 task", "3 tasks": how a list's count of tasks still to do is worded. */
 export function taskCount(open: number): string {
   return open === 1 ? '1 task' : `${open} tasks`
 }
 
+/** The box before a task: empty while it is to do, ticked once it is done. */
+export function Tick({ done }: { done: boolean }) {
+  return <Icon name={done ? 'checkbox-on' : 'checkbox'} />
+}
+
+/** The "add a task" line under a list. Focus stays in it, so several tasks can be typed in a row. */
 export function AddTodo({ listId }: { listId: string }) {
   const [text, setText] = useState('')
   const submit = (event: FormEvent) => {
@@ -45,9 +51,7 @@ export function AddTodo({ listId }: { listId: string }) {
   }
   return (
     <form className="add" onSubmit={submit}>
-      <span className="mark dim" aria-hidden="true">
-        {' + '}
-      </span>
+      <Icon name="plus" className="mark dim" />
       <input
         aria-label="Add a task"
         placeholder="add a task"

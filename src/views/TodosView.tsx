@@ -38,7 +38,7 @@ import {
   type List,
   type Todo,
 } from '../todos.ts'
-import { AddTodo, InlineEdit, taskCount } from './parts.tsx'
+import { AddTodo, InlineEdit, taskCount, Tick } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -290,7 +290,7 @@ function TodoRow({ todo }: { todo: Todo }) {
         className="mark dim"
         onClick={() => setTodoDone(todo.id, !todo.done)}
       >
-        {todo.done ? '[x]' : '[ ]'}
+        <Tick done={todo.done} />
       </button>
       {editing ? (
         <>

@@ -1,6 +1,7 @@
 import { Link, usePath } from './router.tsx'
 import { useSyncStatus } from './sync/store.ts'
 import { formatDay } from './format.ts'
+import { Icon, type IconName } from './icons.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { StatusView } from './views/StatusView.tsx'
@@ -10,10 +11,10 @@ import { WeatherView } from './views/WeatherView.tsx'
 type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status'
 
 // The lists live at /todos, as they always have, but the tab reads "lists".
-const TABS: { id: View; path: string; label: string }[] = [
-  { id: 'home', path: '/', label: 'home' },
-  { id: 'feeds', path: '/feeds', label: 'feeds' },
-  { id: 'todos', path: '/todos', label: 'lists' },
+const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
+  { id: 'home', path: '/', label: 'home', icon: 'home' },
+  { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'rss' },
+  { id: 'todos', path: '/todos', label: 'lists', icon: 'list-box' },
 ]
 
 function viewFromPath(path: string): View {
@@ -33,8 +34,9 @@ export function App() {
   const path = usePath()
   const view = viewFromPath(path)
 
-  const tabs = TABS.map(({ id, path: to, label }) => (
+  const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
+      <Icon name={icon} />
       {label}
     </Link>
   ))

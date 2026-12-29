@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { daysAhead, degrees, everyNth, forecastUrl, hoursAhead, parseForecast, parsePlaces, placeHour, placeWeekday, sky, skyWord } from './forecast.ts'
+import { daysAhead, degrees, everyNth, forecastUrl, hoursAhead, parseForecast, isNight, parsePlaces, placeHour, placeWeekday, sky, skyIcon, skyWord } from './forecast.ts'
 
 const HOUR = 3_600_000
 const T0 = Date.UTC(2026, 11, 29, 12, 0, 0)
@@ -83,6 +83,37 @@ test('hours and days are told in the place’s own time', () => {
   assert.equal(placeHour('America/New_York', T0), '07')
   assert.equal(placeWeekday('Asia/Tokyo', T0 + 4 * HOUR), 'Wed')
   assert.equal(placeHour('Not/AZone', T0).length, 2)
+})
+
+test('a sky gets an icon, and a clear one follows the sun', () => {
+  assert.equal(skyIcon(0), 'sun')
+  assert.equal(skyIcon(1, true), 'moon')
+  assert.equal(skyIcon(2), 'cloud-sun')
+  assert.equal(skyIcon(2, true), 'cloud-moon')
+  assert.equal(skyIcon(3, true), 'cloud')
+  assert.equal(skyIcon(48), 'waves')
+  assert.equal(skyIcon(55), 'rain')
+  assert.equal(skyIcon(81, true), 'rain')
+  assert.equal(skyIcon(86), 'snowflake')
+  assert.equal(skyIcon(96), 'zap')
+  assert.equal(skyIcon(1234), null)
+})
+
+test('night is whenever the sun is not up at the place', () => {
+  // In the answer above the sun is up from four hours before T0 to four hours after, every day.
+  const forecast = parseForecast(answer(), T0)
+  assert.ok(forecast)
+  assert.equal(isNight(forecast, T0), false)
+  assert.equal(isNight(forecast, T0 - 4 * HOUR), false, 'sunrise itself is day')
+  assert.equal(isNight(forecast, T0 - 4 * HOUR - 1), true)
+  assert.equal(isNight(forecast, T0 + 4 * HOUR), true, 'sunset itself is night')
+  assert.equal(isNight(forecast, T0 + 12 * HOUR), true)
+  assert.equal(isNight(forecast, T0 + 24 * HOUR), false, 'tomorrow at noon')
+
+  const sunless = { ...forecast, days: forecast.days.map((day) => ({ ...day, sunrise: null, sunset: null })) }
+  assert.equal(isNight(sunless, T0 + 12 * HOUR), false, 'no sun times: taken as day')
+  const polar = { ...forecast, days: forecast.days.map((day) => ({ ...day, sunset: day.sunrise })) }
+  assert.equal(isNight(polar, T0 + 12 * HOUR), false, 'sun times that make no sense: taken as day')
 })
 
 test('words and numbers', () => {

@@ -7,7 +7,7 @@ import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo, taskCount } from './parts.tsx'
+import { AddTodo, taskCount, Tick } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
 const HEADLINES = 10
@@ -119,8 +119,8 @@ function Todos() {
         {todos.map((todo) => (
           <li key={todo.id}>
             <button type="button" role="checkbox" aria-checked={todo.done} className="todo-tick" onClick={() => setTodoDone(todo.id, !todo.done)}>
-              <span className="mark dim" aria-hidden="true">
-                {todo.done ? '[x]' : '[ ]'}
+              <span className="mark dim">
+                <Tick done={todo.done} />
               </span>
               <span className={todo.done ? 'todo-label done' : 'todo-label'}>{todo.text}</span>
             </button>

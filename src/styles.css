@@ -106,6 +106,9 @@ a {
 }
 
 .top-nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   line-height: 44px;
 }
 
@@ -128,8 +131,12 @@ a {
 .tabs a {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 main {
@@ -220,6 +227,15 @@ section h2 {
   }
 }
 
+/* ---- icons ---- */
+
+/* Pixel drawings in the colour of the text around them. */
+.icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
 /* ---- shared controls ---- */
 
 button,
@@ -305,7 +321,8 @@ a.action {
 
 .mark {
   flex: none;
-  white-space: pre;
+  display: inline-flex;
+  align-items: center;
 }
 
 button.mark {
@@ -703,6 +720,12 @@ main.view-feeds {
   white-space: nowrap;
 }
 
+/* The bookmark before a saved article's source. */
+.row-meta .icon {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
 .a-row.read .row-title {
   color: var(--dim);
 }
@@ -737,6 +760,9 @@ main.view-feeds {
 }
 
 .reader-top button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 88px;
   min-height: 44px;
   color: var(--dim);
@@ -754,13 +780,16 @@ main.view-feeds {
 .reader-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 24px;
+  gap: 0 16px;
   margin-top: 12px;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
 
 .reader-actions > * {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-height: 44px;
   line-height: 44px;
 }
@@ -1208,6 +1237,16 @@ main.view-weather {
   min-height: 56px;
 }
 
+.now-more {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+
+.now-more span {
+  white-space: nowrap;
+}
+
 .now-temp {
   font-size: 48px;
   font-weight: 500;
@@ -1231,6 +1270,11 @@ main.view-weather {
   display: block;
 }
 
+.hour-grid .icon {
+  display: block;
+  margin: 4px 0 2px;
+}
+
 .hour-grid .w-when,
 .hour-grid .w-rain {
   min-height: 16px;
@@ -1248,7 +1292,7 @@ main.view-weather {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 24px;
+  height: 28px;
 }
 
 .wrows.hours {

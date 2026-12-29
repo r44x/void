@@ -6,6 +6,7 @@ import { loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.
 import { thumbUrl } from '../feeds/thumbs.ts'
 import { formatAge, formatDayTime } from '../format.ts'
 import { useMediaQuery, useNow, useStoredChoice } from '../hooks.ts'
+import { Icon } from '../icons.tsx'
 import { Link, navigate, useQuery } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { ManageFeeds } from './ManageFeeds.tsx'
@@ -265,7 +266,8 @@ function Stream({ saved }: { saved: boolean }) {
             <div className="reader-inner">
               <div className="reader-top">
                 <button type="button" onClick={close}>
-                  ‹ back
+                  <Icon name="arrow-left" />
+                  back
                 </button>
               </div>
               <p className="dim empty">This article is not on this device any more</p>
@@ -301,8 +303,8 @@ const Row = memo(function Row({ article, feedTitle, read, saved, selected, href,
       <span className="row-text">
         <span className="row-title">{article.title}</span>
         <span className="row-meta">
+          {saved && <Icon name="bookmark" size={12} label="Saved" className="ok" />}
           {feedTitle} · {age}
-          {saved && <span className="ok"> · saved</span>}
         </span>
       </span>
       {article.thumb && !broken && (
@@ -406,7 +408,8 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
     <div className="reader-inner" ref={inner}>
       <div className="reader-top">
         <button type="button" onClick={onClose}>
-          ‹ back
+          <Icon name="arrow-left" />
+          back
         </button>
       </div>
       <p className="dim">
@@ -416,10 +419,12 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
       <h2 className="reader-title">{article.title}</h2>
       <div className="reader-actions">
         <button type="button" aria-pressed={saved} className={saved ? 'ok' : undefined} onClick={() => setSaved(article.id, !saved)}>
+          <Icon name="bookmark" />
           {saved ? 'saved' : 'save'}
         </button>
         {article.url && (
           <a href={article.url} target="_blank" rel="noopener noreferrer">
+            <Icon name="external-link" />
             open original
           </a>
         )}
