@@ -1,8 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
-import { Link } from '../router.tsx'
 import { Steady } from './parts.tsx'
+import { StatusSections } from './StatusSections.tsx'
 
 const THEME_WORDS = { auto: 'as the device', dark: 'dark', light: 'light' } as const
 
@@ -23,9 +23,15 @@ function Choice({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
   )
 }
 
-/** How VOID looks. Every change shows at once, here and on the other devices. */
-export function SettingsView() {
+/**
+ * How VOID looks, where every change shows at once, here and on the other devices; then the state of this device and the server.
+ * `toStatus` opens the screen at that second part.
+ */
+export function SettingsView({ toStatus = false }: { toStatus?: boolean }) {
   const appearance = useAppearance()
+  useEffect(() => {
+    if (toStatus) document.getElementById('status')?.scrollIntoView()
+  }, [toStatus])
   const isDefault = (Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[]).every((key) => appearance[key] === DEFAULT_APPEARANCE[key])
 
   return (
@@ -89,18 +95,15 @@ export function SettingsView() {
             ))}
           </Row>
         </dl>
-      </section>
-
-      <section>
-        <h2>More</h2>
         <div className="list-actions settings-more">
           <button type="button" disabled={isDefault} onClick={resetAppearance}>
             back to the original look
           </button>
-          <Link to="/status">sync and device status ›</Link>
         </div>
         <p className="dim hint">These choices are kept with your lists and feeds, so every device follows them.</p>
       </section>
+
+      <StatusSections />
     </>
   )
 }

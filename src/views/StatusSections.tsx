@@ -20,8 +20,11 @@ const SYNC_WORDS = {
   refused: 'refused by the server',
 } as const
 
-/** Everything needed to tell whether this device is installed, offline-ready and in sync. */
-export function StatusView() {
+/**
+ * Everything needed to tell whether this device is installed, offline-ready and in sync.
+ * These are the last sections of the settings screen; the first carries the id that links to them scroll to.
+ */
+export function StatusSections() {
   const online = useOnline()
   const server = useServerCheck()
   const offlineCopy = useOfflineCopy()
@@ -30,7 +33,7 @@ export function StatusView() {
 
   return (
     <>
-      <section>
+      <section id="status">
         <h2>
           <span>Sync</span>
           <span>{sync.pending} waiting</span>
@@ -133,16 +136,6 @@ export function StatusView() {
           </Row>
         </dl>
         {server.reachable === false && <p className="dim hint">Downloads need the server, which is out of reach right now.</p>}
-      </section>
-
-      <section>
-        <h2>Offline test</h2>
-        <ol className="steps">
-          <li>Wait for "offline copy" to say ready.</li>
-          <li>Turn on airplane mode, then close VOID completely.</li>
-          <li>Open VOID again and tick or add a task. The top bar should count it as waiting.</li>
-          <li>Turn airplane mode off. The count should drop to "synced" and the change appear on your other devices.</li>
-        </ol>
       </section>
 
       <p className="dim hint">

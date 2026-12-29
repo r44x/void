@@ -63,6 +63,8 @@ The icons are [Solar](https://www.figma.com/community/file/1166831539721848736) 
 
 The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities. The choices and what each one means are in `src/appearance.ts`; they are kept as five records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
 
+Below the look, the same screen shows the state of sync, this device and the server, and offers the backups and exports. The sync word in the top bar opens it there (`/settings/status`); the old `/status` address leads to the same place.
+
 `styles.css` reads the choices from the root element: `data-theme`, `data-text-size` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Text size works through `--size` (interface text), `--small` and `--small-line` (small print) and `--read` (articles): use those rather than pixel sizes, and `em` for a width that holds text. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
 
 ## Labels that turn bold
@@ -75,7 +77,7 @@ Two small shapes mark what should be seen first. A badge (`.badge`) is filled: a
 
 ## Backups
 
-Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The Status screen offers the feeds as OPML and the todos as JSON.
+Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.
 
 To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server notices that the database is a copy put back (it compares a token in the database with `void.token` beside it) and tells every device to start over against it. Todos changed on a device since that copy was made are sent up again; article lists are downloaded afresh.
 

@@ -419,15 +419,6 @@ section h2 > :where(:not(:first-child)) {
   outline-offset: 2px;
 }
 
-.steps {
-  padding-left: 24px;
-  color: var(--dim);
-}
-
-.steps li {
-  padding: 4px 0;
-}
-
 @media (min-width: 768px) {
   .app {
     padding: 0 32px 32px;
@@ -1614,6 +1605,11 @@ main.view-feeds {
 
 .settings-more {
   margin-top: 0;
+}
+
+/* Where the sync word in the top bar leads: a little air above the heading it lands on. */
+#status {
+  scroll-margin-top: 16px;
 }
 
 @media (max-width: 599px) {

@@ -1,4 +1,5 @@
-import { Link, usePath } from './router.tsx'
+import { useEffect } from 'react'
+import { Link, navigate, usePath } from './router.tsx'
 import { useAppearanceOnPage } from './appearanceStore.ts'
 import { useUnreadCount } from './feeds/unread.ts'
 import { useOpenTaskCount } from './todos.ts'
@@ -9,12 +10,11 @@ import { Icon, type IconName } from './icons.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
-import { StatusView } from './views/StatusView.tsx'
 import { TodosView } from './views/TodosView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
 import { Steady } from './views/parts.tsx'
 
-type View = 'home' | 'feeds' | 'todos' | 'weather' | 'status' | 'settings'
+type View = 'home' | 'feeds' | 'todos' | 'weather' | 'settings'
 
 // The lists live at /todos, as they always have, but the tab reads "lists".
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
@@ -25,7 +25,9 @@ const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
 
 function viewFromPath(path: string): View {
   const first = path.split('/')[1]
-  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'status' || first === 'settings' ? first : 'home'
+  // Status was a screen of its own once; its old address is settings, and App sends it on to that part.
+  if (first === 'status') return 'settings'
+  return first === 'feeds' || first === 'todos' || first === 'weather' || first === 'settings' ? first : 'home'
 }
 
 /** The day and the time, in the top bar. */
@@ -50,6 +52,10 @@ function SyncBadge() {
 export function App() {
   const path = usePath()
   const view = viewFromPath(path)
+  const oldStatus = path.split('/')[1] === 'status'
+  useEffect(() => {
+    if (oldStatus) navigate('/settings/status', { replace: true })
+  }, [oldStatus])
   // Trouble is spelled out in the top bar, which on a phone leaves no room for the day and time as well.
   const { state } = useSyncStatus()
   const troubled = state === 'unreachable' || state === 'refused'
@@ -57,7 +63,7 @@ export function App() {
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
   const openTasks = useOpenTaskCount()
-  const waiting = { home: 0, feeds: unread, todos: openTasks, weather: 0, status: 0, settings: 0 } satisfies Record<View, number>
+  const waiting = { home: 0, feeds: unread, todos: openTasks, weather: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
@@ -82,7 +88,7 @@ export function App() {
         </nav>
         <p className={troubled ? 'top-status troubled' : 'top-status'}>
           <Clock />
-          <Link to="/status" aria-label="Sync and device status">
+          <Link to="/settings/status" aria-label="Sync and device status" onClick={() => document.getElementById('status')?.scrollIntoView()}>
             <SyncBadge />
           </Link>
         </p>
@@ -96,8 +102,7 @@ export function App() {
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'todos' && <TodosView listId={path.split('/')[2]} />}
         {view === 'weather' && <WeatherView />}
-        {view === 'status' && <StatusView />}
-        {view === 'settings' && <SettingsView />}
+        {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}
       </main>
 
       <nav className="tabs" aria-label="Sections">
