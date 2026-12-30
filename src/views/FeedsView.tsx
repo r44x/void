@@ -476,9 +476,12 @@ const Row = memo(function Row({ article, feedTitle, read, saved, selected, href,
   )
 })
 
-/** The same article as a card: its picture large, then the title, where it is from and how the text starts. */
+/**
+ * The same article as a card: its picture large, then the title, where it is from and how the text starts.
+ * An article with no picture gets a blank of the same size, so every card in a row keeps the same shape.
+ */
 const Card = memo(function Card({ article, feedTitle, read, saved, selected, href, replace, age }: RowProps) {
-  // The wide picture first; if there is none (an older article whose picture has gone, or no network), the small one; then none.
+  // The wide picture first; if there is none (an older article whose picture has gone, or no network), the small one; then the blank.
   const [failed, setFailed] = useState(0)
   const picture = !article.thumb || failed > 1 ? null : failed === 0 ? cardUrl(article.id) : thumbUrl(article.id)
   return (
@@ -486,11 +489,17 @@ const Card = memo(function Card({ article, feedTitle, read, saved, selected, hre
       to={href}
       replace={replace}
       state={replace ? undefined : FROM_LIST}
-      className={`a-card${read ? ' read' : ''}${picture ? '' : ' plain'}`}
+      className={read ? 'a-card read' : 'a-card'}
       aria-current={selected ? 'true' : undefined}
       data-article={article.id}
     >
-      {picture && <img className="card-pic" src={picture} alt="" loading="lazy" decoding="async" onError={() => setFailed(failed + 1)} />}
+      {picture ? (
+        <img className="card-pic" src={picture} alt="" loading="lazy" decoding="async" onError={() => setFailed(failed + 1)} />
+      ) : (
+        <span className="card-pic none">
+          <Icon name="feeds" size={20} />
+        </span>
+      )}
       <span className="card-title">{article.title}</span>
       <span className="row-meta">
         {saved && <Icon name="bookmark" size={12} label="Saved" className="ok" />}

@@ -1297,7 +1297,8 @@ button.refresh[aria-busy='true'] {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  /* As many to a row as fit at 260px each, and never fewer than two: on a phone each takes half the width. */
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 50%), 1fr));
   gap: 8px 0;
   /* A card keeps a margin inside itself, which the selection fills. Reaching out by as much lines the pictures up with the bar above. */
   margin: 12px -12px 0;
@@ -1345,14 +1346,16 @@ button.refresh[aria-busy='true'] {
   line-height: var(--small-line);
 }
 
-/* With no picture the text has the room: a rule where the picture would start, and more of the article. */
-.a-card.plain .card-title {
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
+/* Where an article has no picture: a blank of the same size, with a faint mark to say nothing is still loading. */
+.card-pic.none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
 }
 
-.a-card.plain .card-excerpt {
-  -webkit-line-clamp: 10;
+.card-pic.none .icon {
+  opacity: 0.4;
 }
 
 /* Not read yet: the same dot as in the list, before where the article is from. */
