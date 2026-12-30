@@ -1640,6 +1640,11 @@ button.refresh[aria-busy='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Beside an open article the cards always stand two to a row, however wide the window is. */
+  .feeds.as-cards.reading .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .stream,
   .reader {
     min-width: 0;
