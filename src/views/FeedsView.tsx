@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import type { FeedInfo } from '../../shared/protocol.ts'
-import { useAppearance } from '../appearanceStore.ts'
+import { FEED_LAYOUTS } from '../appearance.ts'
+import { changeAppearance, useAppearance } from '../appearanceStore.ts'
 import type { Mark } from '../feeds/articleSync.ts'
 import { checkSummary } from '../feeds/check.ts'
 import { setRead, setSaved, useMarks } from '../feeds/marks.ts'
@@ -62,6 +63,71 @@ function useFeedCheck(): { busy: boolean; note: CheckNote | null; run: () => voi
     return () => clearTimeout(timer)
   }, [note])
   return { busy, note, run }
+}
+
+/** How long a finger rests on an article before its menu opens. */
+const HOLD = 450
+/** A finger that has moved this far is scrolling, not holding. */
+const HOLD_SLACK = 10
+
+const articleUnder = (target: EventTarget): number | null =>
+  Number((target as Element).closest?.<HTMLElement>('[data-article]')?.dataset.article) || null
+
+/**
+ * A finger held on an article asks for its menu. The handlers go on the list, not on each article.
+ * The browser's own long-press (the link menu, or dragging the link away) is turned off for fingers
+ * only: a mouse keeps its right-click menu.
+ */
+function useHeldArticle(onHeld: (id: number) => void) {
+  const hold = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const finger = useRef(false)
+  const held = useRef(false)
+  const letGo = () => {
+    if (hold.current) clearTimeout(hold.current.timer)
+    hold.current = null
+  }
+  useEffect(() => letGo, [])
+  const open = (id: number) => {
+    letGo()
+    if (held.current) return
+    held.current = true
+    // A short buzz where the device has one. The browser refuses it before the first tap on the page, so it is not asked then.
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8)
+    onHeld(id)
+  }
+  return {
+    onPointerDown(event: PointerEvent) {
+      letGo()
+      held.current = false
+      finger.current = event.pointerType !== 'mouse'
+      const id = finger.current && event.isPrimary ? articleUnder(event.target) : null
+      if (id) hold.current = { x: event.clientX, y: event.clientY, timer: setTimeout(() => open(id), HOLD) }
+    },
+    onPointerMove(event: PointerEvent) {
+      const start = hold.current
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > HOLD_SLACK) letGo()
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    // Where the browser has a long-press of its own, this is how it announces it.
+    onContextMenu(event: MouseEvent) {
+      const id = finger.current ? articleUnder(event.target) : null
+      if (!id) return
+      event.preventDefault()
+      open(id)
+    },
+    onDragStart(event: SyntheticEvent) {
+      if (finger.current) event.preventDefault()
+    },
+    // Lifting the finger afterwards must not open the article as well.
+    onClickCapture(event: MouseEvent) {
+      const afterHold = held.current && event.detail !== 0
+      held.current = false
+      if (!afterHold) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+  }
 }
 
 function Stream({ saved }: { saved: boolean }) {
@@ -176,6 +242,12 @@ function Stream({ saved }: { saved: boolean }) {
     if (wide && openId) streamRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [openId, wide])
 
+  const [menuId, setMenuId] = useState<number | null>(null)
+  const heldHandlers = useHeldArticle(setMenuId)
+  const menuArticle = menuId ? listed.find((article) => article.id === menuId) : undefined
+  // Marked from its menu an article stays where it is, dimmed, like one that was opened: a slip can be taken back on the spot.
+  const keep = (id: number) => setKept((before) => ({ scope, ids: new Set(before.scope === scope ? before.ids : NO_IDS).add(id) }))
+
   const openMark = open ? marks.get(open.id) : undefined
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -227,8 +299,6 @@ function Stream({ saved }: { saved: boolean }) {
   useEffect(() => {
     if (feedGone) navigate(streamUrl(mode, null, openId), { replace: true })
   }, [feedGone, mode, openId])
-  // Everything has no count: how many articles are held says little. What is left to read, or was saved, does.
-  const count = mode === 'saved' ? `${listed.length} saved` : mode === 'all' ? null : `${unreadListed.length} unread`
 
   return (
     <div className={`feeds${cards ? ' as-cards' : ''}${openId ? ' reading' : ''}`}>
@@ -241,26 +311,31 @@ function Stream({ saved }: { saved: boolean }) {
               </button>
             ))}
           </div>
+          {/* The same choice as in Settings, at hand where its effect shows. */}
+          <div className="modes" role="group" aria-label="Layout">
+            {FEED_LAYOUTS.map((feedLayout) => (
+              <button key={feedLayout} type="button" aria-pressed={(cards ? 'cards' : 'list') === feedLayout} onClick={() => changeAppearance({ feedLayout })}>
+                <Steady>{feedLayout}</Steady>
+              </button>
+            ))}
+          </div>
           <div className="scope">
             <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>
               <span className="dim">feed:</span> {currentFeed?.title ?? (feedId ? 'removed feed' : 'all feeds')}
             </button>
-            <span className={check.busy || check.note ? 'scope-end telling' : 'scope-end'}>
-              {feeds.length > 0 && (
-                <button
-                  type="button"
-                  className={check.note && check.note.kind !== 'plain' ? `refresh ${check.note.kind}` : 'refresh'}
-                  aria-busy={check.busy}
-                  disabled={check.busy}
-                  title={check.note?.title ?? 'Check every feed for new articles now (r)'}
-                  onClick={runCheck}
-                >
-                  <Icon name="refresh" />
-                  <span aria-live="polite">{check.busy ? 'checking…' : (check.note?.text ?? 'refresh')}</span>
-                </button>
-              )}
-              {count && <span className="count">{count}</span>}
-            </span>
+            {feeds.length > 0 && (
+              <button
+                type="button"
+                className={check.note && check.note.kind !== 'plain' ? `refresh ${check.note.kind}` : 'refresh'}
+                aria-busy={check.busy}
+                disabled={check.busy}
+                title={check.note?.title ?? 'Check every feed for new articles now (r)'}
+                onClick={runCheck}
+              >
+                <Icon name="refresh" />
+                <span aria-live="polite">{check.busy ? 'checking…' : (check.note?.text ?? 'refresh')}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -271,7 +346,7 @@ function Stream({ saved }: { saved: boolean }) {
         {listed.length === 0 ? (
           <EmptyStream mode={mode} hasFeeds={feeds.length > 0} filtered={feedId !== null} everSynced={status.everSynced} syncing={status.syncing} onShowAll={() => choose('all')} />
         ) : (
-          <div className={cards ? 'cards' : 'rows'}>
+          <div className={cards ? 'cards' : 'rows'} {...heldHandlers}>
             {listed.map((article) => (
               <Item
                 key={article.id}
@@ -286,6 +361,16 @@ function Stream({ saved }: { saved: boolean }) {
               />
             ))}
           </div>
+        )}
+
+        {menuArticle && (
+          <ArticleMenu
+            article={menuArticle}
+            feedTitle={feedTitles.get(menuArticle.feedId) ?? ''}
+            mark={marks.get(menuArticle.id)}
+            onChange={() => keep(menuArticle.id)}
+            onClose={() => setMenuId(null)}
+          />
         )}
 
         {/* At the end of the list, where reading it ends. It stays, as the way back, after it has emptied the list. */}
@@ -416,6 +501,57 @@ const Card = memo(function Card({ article, feedTitle, read, saved, selected, hre
     </Link>
   )
 })
+
+/**
+ * What a held finger brings up: the two marks an article can carry, without opening it.
+ * A sheet at the foot of a phone's screen; a tap beside it, or going back, puts it away.
+ */
+function ArticleMenu(props: { article: ArticleMeta; feedTitle: string; mark: Mark | undefined; onChange: () => void; onClose: () => void }) {
+  const { article, feedTitle, mark, onChange, onClose } = props
+  const dialog = useRef<HTMLDialogElement>(null)
+  // The finger that opened the sheet is still down. Lifting it must not count as a tap on whatever
+  // the sheet has put under it, so a tap only counts once it has begun on the sheet.
+  const begun = useRef(false)
+  const meant = (event: MouseEvent) => begun.current || event.detail === 0
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  const choose = (event: MouseEvent, act: () => void) => {
+    if (!meant(event)) return
+    act()
+    onChange()
+    onClose()
+  }
+  const read = mark?.read === true
+  const saved = mark?.saved === true
+  return (
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-label="This article"
+      onClose={onClose}
+      onPointerDown={() => (begun.current = true)}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && meant(event)) onClose()
+      }}
+    >
+      <div className="sheet-body">
+        <p className="sheet-title">
+          <span>{article.title}</span>
+          {feedTitle && <span className="dim">{feedTitle}</span>}
+        </p>
+        <button type="button" onClick={(event) => choose(event, () => setRead([article.id], !read))}>
+          <Icon name={read ? 'unread' : 'read'} />
+          {read ? 'mark unread' : 'mark read'}
+        </button>
+        <button type="button" onClick={(event) => choose(event, () => setSaved(article.id, !saved))}>
+          <Icon name="bookmark" />
+          {saved ? 'remove from saved' : 'save for later'}
+        </button>
+      </div>
+    </dialog>
+  )
+}
 
 function FeedPicker(props: {
   feeds: FeedInfo[]
