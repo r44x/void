@@ -74,7 +74,9 @@ function Stream({ saved }: { saved: boolean }) {
   const status = useFeedsStatus()
   const now = useNow()
   const wide = useMediaQuery('(min-width: 1024px)')
-  const cards = useAppearance().feedLayout === 'cards'
+  const appearance = useAppearance()
+  const cards = appearance.feedLayout === 'cards'
+  const oldestFirst = appearance.feedOrder === 'oldest'
   const Item = cards ? Card : Row
   const [shown, setShown] = useStoredChoice('void.feeds.show', SHOWN, 'unread')
   const mode: Mode = saved ? 'saved' : shown
@@ -102,9 +104,11 @@ function Stream({ saved }: { saved: boolean }) {
   }, [articles, marks])
   const unreadTotal = useMemo(() => [...unreadByFeed.values()].reduce((sum, n) => sum + n, 0), [unreadByFeed])
 
+  // The store holds them newest first; read the other way round they are in the order they came out.
+  const ordered = useMemo(() => (oldestFirst ? [...articles].reverse() : articles), [articles, oldestFirst])
   const listed = useMemo(
     () =>
-      articles.filter((article) => {
+      ordered.filter((article) => {
         // The open article is always listed, so stepping to the next one works from anywhere.
         if (article.id === openId) return true
         if (feedId && article.feedId !== feedId) return false
@@ -112,7 +116,7 @@ function Stream({ saved }: { saved: boolean }) {
         const mark = marks.get(article.id)
         return mode === 'saved' ? mark?.saved === true : !mark?.read
       }),
-    [articles, marks, mode, feedId, keptIds, openId],
+    [ordered, marks, mode, feedId, keptIds, openId],
   )
   const unreadListed = useMemo(() => listed.filter((article) => !marks.get(article.id)?.read).map((article) => article.id), [listed, marks])
 
