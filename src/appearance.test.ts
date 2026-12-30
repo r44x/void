@@ -36,17 +36,14 @@ test('the stylesheet starts from the same colours and font as the defaults', () 
 
 test('stored choices are read back, and anything unknown falls back to the default', () => {
   assert.deepEqual(toAppearance({}), DEFAULT_APPEARANCE)
-  assert.deepEqual(toAppearance({ theme: 'light', accent: 'teal', font: 'inter', textSize: 'larger', density: 'compact', feedLayout: 'cards', feedOrder: 'newest' }), {
+  assert.deepEqual(toAppearance({ theme: 'light', accent: 'teal', font: 'inter', textSize: 'larger', density: 'compact', feedLayout: 'cards' }), {
     theme: 'light',
     accent: 'teal',
     font: 'inter',
     textSize: 'larger',
     density: 'compact',
     feedLayout: 'cards',
-    feedOrder: 'newest',
   })
-  assert.equal(DEFAULT_APPEARANCE.feedOrder, 'oldest', 'articles come oldest first until newest first is chosen')
-  assert.equal(toAppearance({ feedOrder: 'random' }).feedOrder, 'oldest')
   assert.equal(DEFAULT_APPEARANCE.feedLayout, 'list', 'articles are a list until cards are chosen')
   assert.equal(toAppearance({ feedLayout: 'mosaic' }).feedLayout, 'list')
   assert.deepEqual(toAppearance({ theme: 'sepia', accent: 7, font: null, textSize: 'huge', density: 'roomy' }), { ...DEFAULT_APPEARANCE, density: 'roomy' })
@@ -61,7 +58,7 @@ test('choices land on the root element, and the defaults leave no mark of theme,
     style: { setProperty: (name: string, value: string) => void properties.set(name, value) },
   }
 
-  applyAppearance({ theme: 'dark', accent: 'blue', font: 'system', textSize: 'large', density: 'roomy', feedLayout: 'cards', feedOrder: 'oldest' }, root)
+  applyAppearance({ theme: 'dark', accent: 'blue', font: 'system', textSize: 'large', density: 'roomy', feedLayout: 'cards' }, root)
   assert.deepEqual(Object.fromEntries(attributes), { 'data-theme': 'dark', 'data-text-size': 'large', 'data-density': 'roomy' })
   assert.equal(properties.get('--accent-dark'), '#7fb4ff')
   assert.equal(properties.get('--accent-light'), '#1f55b5')

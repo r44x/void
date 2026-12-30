@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FEED_LAYOUTS, FEED_ORDERS, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FEED_LAYOUTS, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
 import { Steady } from './parts.tsx'
 import { StatusSections } from './StatusSections.tsx'
@@ -87,15 +87,8 @@ export function SettingsView({ toStatus = false }: { toStatus?: boolean }) {
               </Choice>
             ))}
           </Row>
-          <Row label="order">
-            {FEED_ORDERS.map((feedOrder) => (
-              <Choice key={feedOrder} chosen={appearance.feedOrder === feedOrder} onChoose={() => changeAppearance({ feedOrder })}>
-                {feedOrder} first
-              </Choice>
-            ))}
-          </Row>
         </dl>
-        <p className="dim hint">Cards show each article in Feeds with a large picture and the start of its text. The order applies to Feeds and to the unread articles on Home.</p>
+        <p className="dim hint">Cards show each article in Feeds with a large picture and the start of its text.</p>
       </section>
 
       <section>

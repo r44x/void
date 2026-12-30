@@ -49,13 +49,9 @@ export type Density = (typeof DENSITIES)[number]
 export const FEED_LAYOUTS = ['list', 'cards'] as const
 export type FeedLayout = (typeof FEED_LAYOUTS)[number]
 
-/** Which end of the articles comes first: the oldest, to read them in the order they came out, or the newest. */
-export const FEED_ORDERS = ['oldest', 'newest'] as const
-export type FeedOrder = (typeof FEED_ORDERS)[number]
+export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density; feedLayout: FeedLayout }
 
-export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density; feedLayout: FeedLayout; feedOrder: FeedOrder }
-
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal', feedLayout: 'list', feedOrder: 'oldest' }
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal', feedLayout: 'list' }
 
 const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback: T): T =>
   choices.includes(value as T) ? (value as T) : fallback
@@ -72,7 +68,6 @@ export function toAppearance(stored: Partial<Record<keyof Appearance, unknown>>)
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_APPEARANCE.textSize),
     density: oneOf(DENSITIES, stored.density, DEFAULT_APPEARANCE.density),
     feedLayout: oneOf(FEED_LAYOUTS, stored.feedLayout, DEFAULT_APPEARANCE.feedLayout),
-    feedOrder: oneOf(FEED_ORDERS, stored.feedOrder, DEFAULT_APPEARANCE.feedOrder),
   }
 }
 

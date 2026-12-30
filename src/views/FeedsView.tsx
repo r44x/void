@@ -74,9 +74,7 @@ function Stream({ saved }: { saved: boolean }) {
   const status = useFeedsStatus()
   const now = useNow()
   const wide = useMediaQuery('(min-width: 1024px)')
-  const appearance = useAppearance()
-  const cards = appearance.feedLayout === 'cards'
-  const oldestFirst = appearance.feedOrder === 'oldest'
+  const cards = useAppearance().feedLayout === 'cards'
   const Item = cards ? Card : Row
   const [shown, setShown] = useStoredChoice('void.feeds.show', SHOWN, 'unread')
   const mode: Mode = saved ? 'saved' : shown
@@ -104,7 +102,9 @@ function Stream({ saved }: { saved: boolean }) {
   }, [articles, marks])
   const unreadTotal = useMemo(() => [...unreadByFeed.values()].reduce((sum, n) => sum + n, 0), [unreadByFeed])
 
-  // The store holds them newest first; read the other way round they are in the order they came out.
+  // What is unread is read in the order it came out, oldest first. Everything, and what was saved, is looked
+  // through from the newest, which is how the store holds them.
+  const oldestFirst = mode === 'unread'
   const ordered = useMemo(() => (oldestFirst ? [...articles].reverse() : articles), [articles, oldestFirst])
   const listed = useMemo(
     () =>

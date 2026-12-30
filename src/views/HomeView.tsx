@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAppearance } from '../appearanceStore.ts'
 import { useMarks } from '../feeds/marks.ts'
 import { useArticles, useFeeds } from '../feeds/store.ts'
 import { thumbUrl } from '../feeds/thumbs.ts'
@@ -39,12 +38,8 @@ function Headlines() {
   const marks = useMarks()
   const now = useNow()
   const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
-  const oldestFirst = useAppearance().feedOrder === 'oldest'
-  // The store holds them newest first. What is unread follows the chosen order, as it does in Feeds.
-  const unread = useMemo(() => {
-    const left = articles.filter((article) => !marks.get(article.id)?.read)
-    return oldestFirst ? left.reverse() : left
-  }, [articles, marks, oldestFirst])
+  // The store holds them newest first. What is unread is shown oldest first, as it is in Feeds.
+  const unread = useMemo(() => articles.filter((article) => !marks.get(article.id)?.read).reverse(), [articles, marks])
   // With nothing left to read the column shows the latest articles anyway, as read, so it never stands empty.
   const caughtUp = unread.length === 0 && articles.length > 0
   const shown = (caughtUp ? articles : unread).slice(0, HEADLINES)

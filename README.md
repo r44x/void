@@ -3,7 +3,7 @@
 A personal home page: weather, an RSS reader and plain task lists. It runs on a home server, installs on a phone as an app and keeps working offline.
 
 - **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them; once everything is read, the latest articles stay there, dimmed, under "Latest".
-- **Feeds** is an RSS and Atom reader: one stream, oldest first (or newest first, a setting), with pictures, read and saved marks, and OPML import and export.
+- **Feeds** is an RSS and Atom reader: one stream with pictures (what is unread runs oldest first, everything and what is saved newest first), read and saved marks, and OPML import and export.
 - **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging.
 
 Everything keeps working offline and catches up when the server is back in reach.
@@ -64,7 +64,7 @@ The icons are [Solar](https://www.figma.com/community/file/1166831539721848736) 
 
 ## Settings
 
-The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities, whether articles are a list or cards, and whether they come oldest or newest first. The choices and what each one means are in `src/appearance.ts`; they are kept as seven records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`, `feedLayout`, `feedOrder`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
+The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities, and whether articles are a list or cards. The choices and what each one means are in `src/appearance.ts`; they are kept as six records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`, `feedLayout`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
 
 The browser tab's icon is redrawn in the chosen accent (`faviconFor` in `src/appearance.ts`). The icon of the installed app is a file fixed at install time and stays amber.
 
