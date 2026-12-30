@@ -29,7 +29,8 @@ COPY --from=build /app/shared ./shared
 RUN mkdir /data && chown 1000:1000 /data
 USER 1000:1000
 EXPOSE 8080
-# Asks the server once a minute whether it still answers, so "docker ps" and Umbrel show a server that has hung as unhealthy.
+# Asks the server once a minute whether it still answers, so "docker ps" shows a server that has hung as unhealthy.
+# This only reports: Docker does not restart a container for being unhealthy.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s --retries=3 \
   CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/api/status" || exit 1
 CMD ["node", "server/index.ts"]
