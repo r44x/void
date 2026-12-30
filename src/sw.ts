@@ -14,7 +14,8 @@ declare const self: ServiceWorkerGlobalScope
 const SYNC_TAG = 'void-sync'
 const CHANNEL = 'void'
 
-// Take over as soon as a new version is installed; the page reloads itself to match.
+// Take over as soon as a new version is installed. The page loads itself again to match, once
+// that will not disturb anyone (see pwa.ts).
 void self.skipWaiting()
 clientsClaim()
 

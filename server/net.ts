@@ -17,29 +17,60 @@ export type Net = {
 
 type LookupCallback = (error: Error | null, address: string | { address: string; family: number }[], family?: number) => void
 
+/** How long a connection to a site is kept for the next request to it. */
+const AGENT_IDLE_MS = 30_000
+const agents = new Map<string, { agent: Agent; timer?: ReturnType<typeof setTimeout> }>()
+
+/**
+ * The connections to one site at the addresses that were checked for it. They are kept open for a
+ * short while, so a feed, its articles' pages and their pictures do not each start from nothing.
+ * A name that later answers with other addresses gets connections of its own, checked afresh.
+ */
+function agentFor(url: string, addresses: string[]): Agent {
+  const key = `${new URL(url).origin} ${addresses.join(',')}`
+  let entry = agents.get(key)
+  if (!entry) {
+    const entries = addresses.map((address) => ({ address, family: isIP(address) }))
+    entry = {
+      agent: new Agent({
+        connections: 4,
+        connect: {
+          lookup: (_host: string, options: { all?: boolean }, callback: LookupCallback) =>
+            options.all ? callback(null, entries) : callback(null, entries[0]!.address, entries[0]!.family),
+        },
+      }),
+    }
+    agents.set(key, entry)
+  }
+  const { agent } = entry
+  clearTimeout(entry.timer)
+  entry.timer = setTimeout(() => {
+    agents.delete(key)
+    // Lets an answer in progress finish, then closes the connections.
+    void agent.close().catch(() => {})
+  }, AGENT_IDLE_MS)
+  entry.timer.unref()
+  return agent
+}
+
 export const realNet: Net = {
   // The connection goes to the addresses that were checked, never to a second lookup of the name.
   // Otherwise a name could answer with a public address for the check and a home-network one for the fetch.
   async fetch(url, init, addresses) {
-    const entries = addresses.map((address) => ({ address, family: isIP(address) }))
-    const agent = new Agent({
-      connect: {
-        lookup: (_host: string, options: { all?: boolean }, callback: LookupCallback) =>
-          options.all ? callback(null, entries) : callback(null, entries[0]!.address, entries[0]!.family),
-      },
-    })
-    try {
-      return (await pinnedFetch(url, { ...init, dispatcher: agent } as Parameters<typeof pinnedFetch>[1])) as unknown as Response
-    } finally {
-      // Lets the answer in progress finish, then closes the connection.
-      void agent.close().catch(() => {})
-    }
+    return (await pinnedFetch(url, { ...init, dispatcher: agentFor(url, addresses) } as Parameters<typeof pinnedFetch>[1])) as unknown as Response
   },
   lookup: async (host) => (await dnsLookup(host, { all: true })).map((entry) => entry.address),
 }
 
 /** A download that failed for a reason worth showing to the user. */
-export class FetchError extends Error {}
+export class FetchError extends Error {
+  /** True when the same request may well work later: the site did not answer, or was too busy. */
+  temporary: boolean
+  constructor(message: string, temporary = false) {
+    super(message)
+    this.temporary = temporary
+  }
+}
 
 export type GetOptions = {
   maxBytes: number
@@ -51,6 +82,8 @@ export type GetOptions = {
    * and neither may a public address that redirects to a private one.
    */
   allowPrivate?: boolean
+  /** Text after which nothing more is needed (matched without regard to case): the download stops there. */
+  until?: string
 }
 
 export type GetResult = {
@@ -60,6 +93,8 @@ export type GetResult = {
   body: Uint8Array
   /** True when the answer came from a machine on the home network. */
   private: boolean
+  /** Where the address has moved for good: set when every redirect on the way said it was permanent. */
+  movedTo: string | null
 }
 
 const USER_AGENT = 'VOID/1 (personal feed reader)'
@@ -86,14 +121,18 @@ export function isPrivateAddress(address: string): boolean {
 async function resolve(net: Net, url: URL): Promise<string[]> {
   const host = url.hostname.replace(/^\[|\]$/g, '')
   const addresses = isIP(host) ? [host] : await net.lookup(host).catch(() => [])
-  if (addresses.length === 0) throw new FetchError(`cannot find ${url.hostname}`)
+  if (addresses.length === 0) throw new FetchError(`cannot find ${url.hostname}`, true)
   return addresses
 }
 
-async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
+async function readCapped(res: Response, maxBytes: number, until?: string): Promise<Uint8Array> {
   if (!res.body) return new Uint8Array()
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
+  const marker = until?.toLowerCase()
+  const latin1 = new TextDecoder('latin1')
+  // The end of the text so far, in case the marker is split between two pieces.
+  let tail = ''
   let size = 0
   for (;;) {
     const { value, done } = await reader.read()
@@ -104,6 +143,14 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
       throw new FetchError('the download is too large')
     }
     chunks.push(value)
+    if (marker) {
+      const text = tail + latin1.decode(value).toLowerCase()
+      if (text.includes(marker)) {
+        await reader.cancel()
+        break
+      }
+      tail = marker.length > 1 ? text.slice(1 - marker.length) : ''
+    }
   }
   const body = new Uint8Array(size)
   let offset = 0
@@ -125,6 +172,8 @@ export async function get(net: Net, address: string, options: GetOptions): Promi
   }
   try {
     let privateAllowed = options.allowPrivate === true
+    let moved = false
+    let forGood = true
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new FetchError('only http and https addresses work')
       const addresses = await resolve(net, url)
@@ -141,16 +190,25 @@ export async function get(net: Net, address: string, options: GetOptions): Promi
       if (res.status >= 300 && res.status < 400 && res.status !== 304 && location) {
         await res.body?.cancel()
         url = new URL(location, url)
+        moved = true
+        if (res.status !== 301 && res.status !== 308) forGood = false
         continue
       }
-      return { status: res.status, url: url.href, headers: res.headers, body: await readCapped(res, options.maxBytes), private: isPrivate }
+      return {
+        status: res.status,
+        url: url.href,
+        headers: res.headers,
+        body: await readCapped(res, options.maxBytes, options.until),
+        private: isPrivate,
+        movedTo: moved && forGood ? url.href : null,
+      }
     }
     throw new FetchError('too many redirects')
   } catch (error) {
     if (error instanceof FetchError) throw error
     const name = error instanceof Error ? error.name : ''
-    if (name === 'TimeoutError' || name === 'AbortError') throw new FetchError(`${url.hostname} took too long to answer`)
-    throw new FetchError(`could not reach ${url.hostname}`)
+    if (name === 'TimeoutError' || name === 'AbortError') throw new FetchError(`${url.hostname} took too long to answer`, true)
+    throw new FetchError(`could not reach ${url.hostname}`, true)
   }
 }
 

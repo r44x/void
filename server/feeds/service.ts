@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FeedCheck } from '../../shared/protocol.ts'
 import { getMeta, setMeta, type Db } from '../db.ts'
-import { decodeText, FetchError, get, realNet, type Net } from '../net.ts'
+import { decodeText, FetchError, get, realNet, type GetOptions, type GetResult, type Net } from '../net.ts'
 import { cleanArticle, findFeedLinks, findPageImage } from './html.ts'
 import { makeCard, makeThumb, shrinkPicture, type Picture } from './images.ts'
 import { buildOpml, parseOpml } from './opml.ts'
@@ -19,10 +19,14 @@ import {
   findFeedByUrl,
   forgetGone,
   getFeed,
+  HOLD_ASKED,
+  HOLD_GONE,
+  HOLD_NONE,
   insertArticles,
   insertFeed,
   knownGuids,
   listFeeds,
+  moveFeed,
   pendingThumbIds,
   purgeOld,
   recordFetch,
@@ -43,6 +47,11 @@ import {
 /**
  * The feed reader's engine: subscribing, polling every half hour, storing new articles,
  * finding a picture for each, and clearing out old ones.
+ *
+ * It is a guest on every site it reads, and behaves like one. It asks only for what changed,
+ * visits any one site one request at a time with a pause between, waits longer after each
+ * failure, and waits as long as a site asks it to. A reader that does none of this gets
+ * its address blocked.
  */
 
 /** Something went wrong that the user can understand and act on. The message is shown as it is. */
@@ -70,10 +79,27 @@ export type FeedServiceOptions = {
   net?: Net
   now?: () => number
   log?: (message: string) => void
+  /** The pause between two requests to the same site, in milliseconds. Tests set it to nothing. */
+  hostGapMs?: number
+  /** A number from 0 up to 1, for spreading feeds out in time. Tests fix it. */
+  random?: () => number
 }
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const POLL_EVERY = 30 * MINUTE
+/** Each feed's next visit is put off by up to this much more, so they do not all fall in the same minute. */
+const POLL_SPREAD = 5 * MINUTE
+/** A feed may ask for longer between visits than half an hour. It is believed up to this. */
+const LONGEST_ASKED = 4 * HOUR
+/** However often a feed has failed, and whatever its site asked, it is tried again within this. */
+const LONGEST_WAIT = 24 * HOUR
+/** Checking by hand leaves alone a feed that was fetched less than this long ago. */
+const REFRESH_FLOOR = 5 * MINUTE
+const HOST_GAP = 1_000
+/** A picture that could not be had because its site did not answer is tried this many times in all. */
+const THUMB_TRIES = 3
+const THUMB_RETRY_AFTER = 20 * MINUTE
 const PURGE_EVERY = 6 * 60 * MINUTE
 const CARD_RETRY_AFTER = 6 * 60 * MINUTE
 const FEED_BYTES = 8_000_000
@@ -87,6 +113,60 @@ const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;
 type Fetched = { added: number; failed: boolean }
 
 const GUESSES = ['/feed', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml']
+
+const hostOf = (address: string): string => {
+  try {
+    return new URL(address).host
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Lets only so many requests at a time through to any one site, with a pause after each.
+ * Requests to different sites do not wait for one another.
+ */
+function createLanes(width: number, gapMs: number) {
+  const lanes = new Map<string, { running: number; waiting: (() => void)[] }>()
+  return async function inTurn<T>(address: string, work: () => Promise<T>, gap = gapMs): Promise<T> {
+    const host = hostOf(address)
+    let lane = lanes.get(host)
+    if (!lane) {
+      lane = { running: 0, waiting: [] }
+      lanes.set(host, lane)
+    }
+    const mine = lane
+    // A place handed on by the request before stays counted, so nobody slips in between.
+    if (mine.running >= width) await new Promise<void>((resolve) => mine.waiting.push(resolve))
+    else mine.running++
+    try {
+      return await work()
+    } finally {
+      const release = () => {
+        const next = mine.waiting.shift()
+        if (next) next()
+        else if (--mine.running === 0 && lanes.get(host) === mine) lanes.delete(host)
+      }
+      if (gap > 0) setTimeout(release, gap).unref()
+      else release()
+    }
+  }
+}
+
+/** "Retry-After" as a wait in milliseconds: it is either a number of seconds or a date. */
+function retryAfter(headers: Headers, now: number): number | null {
+  const value = headers.get('retry-after')?.trim()
+  if (!value) return null
+  if (/^\d+$/.test(value)) return Number(value) * 1000
+  const at = Date.parse(value)
+  return Number.isNaN(at) ? null : Math.max(0, at - now)
+}
+
+/** How long an answer says it stays good for ("Cache-Control: max-age"), in milliseconds. */
+function maxAge(headers: Headers): number {
+  const seconds = /(?:^|,)\s*max-age\s*=\s*(\d+)/i.exec(headers.get('cache-control') ?? '')?.[1]
+  return seconds ? Number(seconds) * 1000 : 0
+}
 
 /** Runs jobs a few at a time. A job that fails is reported and the rest carry on. */
 function createQueue(concurrency: number, failed: (error: unknown) => void) {
@@ -143,6 +223,11 @@ export function createFeedService(options: FeedServiceOptions) {
   const net = options.net ?? realNet
   const now = options.now ?? Date.now
   const log = options.log ?? (() => {})
+  const random = options.random ?? Math.random
+  // Feeds, article pages and their pictures: one request to a site at a time, and a pause after it.
+  const background = createLanes(1, options.hostGapMs ?? HOST_GAP)
+  // Pictures in an article someone is reading right now: two at a time from a site, and no pause.
+  const viewing = createLanes(2, 0)
   const thumbDir = join(dataDir, 'thumbs')
   mkdirSync(thumbDir, { recursive: true })
   const cardDir = join(dataDir, 'cards')
@@ -230,11 +315,19 @@ export function createFeedService(options: FeedServiceOptions) {
 
   // --- pictures -------------------------------------------------------------------
 
-  async function download(url: string, maxBytes: number, accept: string) {
-    const res = await get(net, url, { maxBytes, timeoutMs: 15_000, headers: { accept } })
-    if (res.status !== 200) throw new FetchError(`error ${res.status}`)
+  /** A download that waits its turn for the site it goes to. The time allowed starts when its turn comes. */
+  const politely = (url: string, options: GetOptions, lane = background, gap?: number): Promise<GetResult> => lane(url, () => get(net, url, options), gap)
+
+  async function download(url: string, maxBytes: number, accept: string, more: { until?: string; lane?: typeof background } = {}) {
+    const res = await politely(url, { maxBytes, timeoutMs: 15_000, headers: { accept }, until: more.until }, more.lane)
+    // A busy or broken site may answer next time; "not found" will not.
+    if (res.status !== 200) throw new FetchError(`error ${res.status}`, res.status === 429 || res.status >= 500)
     return res
   }
+
+  /** How often each pending picture has been tried and where it was found to be, and the retries that are waiting. */
+  const thumbTries = new Map<number, { tries: number; imageUrl: string | null }>()
+  const thumbRetries = new Set<ReturnType<typeof setTimeout>>()
 
   /** Finds a picture for an article: the one its feed names, else the one its web page offers. */
   async function findThumb(id: number): Promise<void> {
@@ -242,10 +335,12 @@ export function createFeedService(options: FeedServiceOptions) {
     if (!article) return
     let picture: Picture | null = null
     let card: Picture | null = null
-    let imageUrl = article.image_url
+    // An earlier try may already have learnt from the article's page where the picture is.
+    let imageUrl = article.image_url ?? thumbTries.get(id)?.imageUrl ?? null
     try {
       if (!imageUrl && article.url) {
-        const page = await download(article.url, PAGE_BYTES, 'text/html')
+        // The page names its picture in its head, so the rest of the page is not downloaded.
+        const page = await download(article.url, PAGE_BYTES, 'text/html', { until: '</head>' })
         imageUrl = findPageImage(decodeText(page.body, page.headers.get('content-type')), page.url)
       }
       if (imageUrl) {
@@ -253,9 +348,22 @@ export function createFeedService(options: FeedServiceOptions) {
         picture = await makeThumb(bytes)
         if (picture) card = await makeCard(bytes)
       }
-    } catch {
-      // No picture is an ordinary outcome: the article is simply shown without one.
+    } catch (error) {
+      // No picture is an ordinary outcome: the article is simply shown without one. But a site
+      // that did not answer may answer later, so the picture is asked for again a few times.
+      const tries = (thumbTries.get(id)?.tries ?? 0) + 1
+      if (error instanceof FetchError && error.temporary && tries < THUMB_TRIES) {
+        thumbTries.set(id, { tries, imageUrl })
+        const timer = setTimeout(() => {
+          thumbRetries.delete(timer)
+          thumbs.add(() => findThumb(id))
+        }, THUMB_RETRY_AFTER)
+        timer.unref()
+        thumbRetries.add(timer)
+        return
+      }
     }
+    thumbTries.delete(id)
     if (picture) {
       try {
         writeFileSync(join(thumbDir, String(id)), picture.data)
@@ -280,6 +388,7 @@ export function createFeedService(options: FeedServiceOptions) {
       rmSync(join(thumbDir, String(id)), { force: true })
       rmSync(join(cardDir, String(id)), { force: true })
       cardFailed.delete(id)
+      thumbTries.delete(id)
     }
   }
 
@@ -306,7 +415,8 @@ export function createFeedService(options: FeedServiceOptions) {
             // The picture has gone from its site, or the disk is full: the thumbnail stands in.
             card = null
           }
-          if (!card) cardFailed.set(id, now())
+          // Remembered only for articles that exist, so asking for cards that never were costs no memory.
+          if (!card && thumbType(db, id)) cardFailed.set(id, now())
           cardJobs.delete(id)
           resolve(card)
         })
@@ -318,9 +428,12 @@ export function createFeedService(options: FeedServiceOptions) {
 
   // --- fetching -------------------------------------------------------------------
 
-  /** `allowPrivate` is for addresses the user gave: only those may be on the home network. */
-  async function fetchFeed(url: string, allowPrivate: boolean, headers: Record<string, string> = {}) {
-    return get(net, url, { maxBytes: FEED_BYTES, allowPrivate, headers: { accept: FEED_ACCEPT, ...headers } })
+  /**
+   * `allowPrivate` is for addresses the user gave: only those may be on the home network.
+   * `eager` is for someone waiting on the answer (subscribing): the request still takes its turn, without the pause after.
+   */
+  async function fetchFeed(url: string, allowPrivate: boolean, headers: Record<string, string> = {}, eager = false) {
+    return politely(url, { maxBytes: FEED_BYTES, allowPrivate, headers: { accept: FEED_ACCEPT, ...headers } }, background, eager ? 0 : undefined)
   }
 
   /**
@@ -330,7 +443,7 @@ export function createFeedService(options: FeedServiceOptions) {
   async function discover(address: string): Promise<{ url: string; parsed: ParsedFeed; lan: boolean; name?: string }> {
     let res
     try {
-      res = await fetchFeed(address, true)
+      res = await fetchFeed(address, true, {}, true)
     } catch (error) {
       throw new FeedProblem(error instanceof FetchError ? `Could not open that address: ${error.message}.` : 'Could not open that address.')
     }
@@ -346,7 +459,7 @@ export function createFeedService(options: FeedServiceOptions) {
     for (const candidate of candidates) {
       try {
         // A page may point at any address. Only one on the machine the user named may be on the home network.
-        const attempt = await fetchFeed(candidate, new URL(candidate).host === new URL(res.url).host)
+        const attempt = await fetchFeed(candidate, new URL(candidate).host === new URL(res.url).host, {}, true)
         if (attempt.status !== 200) continue
         const parsed = parseFeed(decodeText(attempt.body, attempt.headers.get('content-type')), attempt.url)
         if (parsed) return { url: candidate, parsed, lan: attempt.private, name: steam?.name ?? undefined }
@@ -357,6 +470,47 @@ export function createFeedService(options: FeedServiceOptions) {
     throw new FeedProblem('No feed found at that address.')
   }
 
+  // --- when a feed is next due ----------------------------------------------------
+
+  /** A little extra on every wait, different for each feed, so that they drift apart instead of arriving together. */
+  const spread = () => Math.floor(random() * POLL_SPREAD)
+
+  /** After a fetch that worked: back in half an hour, or as much later as the feed or its site asks. */
+  function worked(at: number, askedMs: number) {
+    return { failures: 0, hold: HOLD_NONE, nextAt: at + Math.min(Math.max(POLL_EVERY, askedMs), LONGEST_ASKED) + spread() }
+  }
+
+  /**
+   * After a fetch that failed: the wait doubles with each failure in a row, from half an hour up to
+   * a day. A site that says how long to stay away is obeyed, and one that says the feed is gone
+   * is not asked again.
+   */
+  function failedPacing(row: FeedRow, at: number, res?: GetResult) {
+    const failures = row.failures + 1
+    if (res?.status === 410) return { failures, hold: HOLD_GONE, nextAt: null }
+    const own = Math.min(POLL_EVERY * 2 ** Math.min(failures - 1, 10), LONGEST_WAIT)
+    const asked = res ? retryAfter(res.headers, at) : null
+    const wait = Math.min(Math.max(own, asked ?? 0), LONGEST_WAIT)
+    return { failures, hold: asked !== null || res?.status === 429 ? HOLD_ASKED : HOLD_NONE, nextAt: at + wait + spread() }
+  }
+
+  const refusal = (status: number): string =>
+    status === 410
+      ? 'the site says this feed is gone for good, so it is no longer checked'
+      : status === 429
+        ? 'the site asked for fewer visits; it will be tried again later'
+        : `the site answered with error ${status}`
+
+  /** Whether the half-hourly round should fetch a feed now. */
+  const dueOnSchedule = (row: FeedRow, at: number): boolean =>
+    row.hold !== HOLD_GONE && (row.fetched_at === null || (row.next_at ?? row.fetched_at + POLL_EVERY) <= at)
+
+  /** Whether checking by hand should fetch a feed: not one fetched moments ago, and not one whose site asked to be left alone. */
+  const dueOnRequest = (row: FeedRow, at: number): boolean =>
+    row.hold !== HOLD_GONE &&
+    !(row.hold === HOLD_ASKED && row.next_at !== null && row.next_at > at) &&
+    (row.fetched_at === null || row.fetched_at <= at - REFRESH_FLOOR)
+
   async function refresh(row: FeedRow): Promise<Fetched> {
     const fetched: Fetched = { added: 0, failed: true }
     try {
@@ -365,34 +519,42 @@ export function createFeedService(options: FeedServiceOptions) {
       if (row.last_modified) conditional['if-modified-since'] = row.last_modified
       // A feed known to be on the internet stays there, even if its name later points at the home network.
       const res = await fetchFeed(row.url, row.lan !== 0, conditional)
+      const at = now()
       if (res.status === 304) {
-        recordFetch(db, row.id, { at: now(), error: null })
+        recordFetch(db, row.id, { at, error: null, ...worked(at, Math.max(row.every_ms ?? 0, maxAge(res.headers))) })
         fetched.failed = false
       } else if (res.status !== 200) {
-        recordFetch(db, row.id, { at: now(), error: `the site answered with error ${res.status}` })
+        recordFetch(db, row.id, { at, error: refusal(res.status), ...failedPacing(row, at, res) })
       } else {
         const parsed = parseFeed(decodeText(res.body, res.headers.get('content-type')), res.url)
         if (!parsed) {
-          recordFetch(db, row.id, { at: now(), error: 'the address no longer returns a feed' })
+          recordFetch(db, row.id, { at, error: 'the address no longer returns a feed', ...failedPacing(row, at) })
         } else {
           const added = feedRow(db, row.id) ? storeItems(row.id, parsed) : 0
           if (row.lan === null) setFeedLan(db, row.id, res.private)
           recordFetch(db, row.id, {
-            at: now(),
+            at,
             error: null,
             etag: res.headers.get('etag'),
             lastModified: res.headers.get('last-modified'),
             // Steam's feeds call themselves "4 RSS Feed": keep the name the feed already has.
             title: isSteamPlaceholderTitle(parsed.title) ? undefined : parsed.title,
             siteUrl: parsed.siteUrl,
+            everyMs: parsed.everyMs,
+            ...worked(at, Math.max(parsed.everyMs ?? 0, maxAge(res.headers))),
           })
           if (added > 0) log(`${row.custom_title ?? row.title}: ${added} new`)
           fetched.added = added
           fetched.failed = false
         }
       }
+      // A feed that has moved for good is asked for at its new address from now on, not sent on from the old one every time.
+      if (!fetched.failed && res.movedTo && res.movedTo !== row.url && moveFeed(db, row.id, res.movedTo)) {
+        log(`${row.custom_title ?? row.title} has moved to ${res.movedTo}`)
+      }
     } catch (error) {
-      recordFetch(db, row.id, { at: now(), error: error instanceof FetchError ? error.message : 'the feed could not be read' })
+      const at = now()
+      recordFetch(db, row.id, { at, error: error instanceof FetchError ? error.message : 'the feed could not be read', ...failedPacing(row, at) })
     } finally {
       fetching.delete(row.id)
       announceSoon()
@@ -475,16 +637,20 @@ export function createFeedService(options: FeedServiceOptions) {
 
     exportOpml: (): string => buildOpml(listFeeds(db), new Date(now())),
 
-    /** Fetches every feed now, whatever its schedule says. Returns how many were queued. */
-    refreshAll: (): number => refreshWhere(() => true),
+    /**
+     * Fetches the feeds now, ahead of their schedule. A feed fetched in the last few minutes is left
+     * alone, and so is one whose site asked to be left alone. Returns how many were queued.
+     */
+    refreshAll: (): number => refreshWhere((row) => dueOnRequest(row, now())),
 
     /**
      * Fetches every feed now and waits for the answers, so the person who asked can be told what came of it.
      * A feed that has not answered within `patienceMs` is counted as pending and carries on in the background.
      */
     async refreshAllAndWait(patienceMs = 25_000): Promise<FeedCheck> {
-      refreshWhere(() => true)
+      refreshWhere((row) => dueOnRequest(row, now()))
       const under = [...fetching.values()]
+      const skipped = feedRows(db).filter((row) => !fetching.has(row.id)).length
       const done: Fetched[] = []
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
@@ -499,6 +665,7 @@ export function createFeedService(options: FeedServiceOptions) {
         added: done.reduce((sum, fetched) => sum + fetched.added, 0),
         failed: done.filter((fetched) => fetched.failed).length,
         pending: under.length - done.length,
+        skipped,
       }
     },
 
@@ -556,7 +723,7 @@ export function createFeedService(options: FeedServiceOptions) {
       const given = Buffer.from(signature)
       if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
       try {
-        return await shrinkPicture((await download(url, IMAGE_BYTES, 'image/*')).body)
+        return await shrinkPicture((await download(url, IMAGE_BYTES, 'image/*', { lane: viewing })).body)
       } catch {
         return null
       }
@@ -566,6 +733,9 @@ export function createFeedService(options: FeedServiceOptions) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+
+    /** One scheduled round: fetches the feeds that are due. start() runs it every minute. Returns how many were queued. */
+    poll: (): number => refreshWhere((row) => dueOnSchedule(row, now())),
 
     /** Starts the half-hourly polling and the clearing out of old articles. */
     start(): void {
@@ -577,7 +747,7 @@ export function createFeedService(options: FeedServiceOptions) {
           jobFailed(error)
         }
       }
-      const poll = safely(() => refreshWhere((row) => row.fetched_at === null || row.fetched_at <= now() - POLL_EVERY))
+      const poll = safely(() => void this.poll())
       const tidy = safely(purge)
       poll()
       tidy()
@@ -589,6 +759,8 @@ export function createFeedService(options: FeedServiceOptions) {
       for (const timer of timers) clearInterval(timer)
       timers = []
       clearTimeout(announceTimer)
+      for (const timer of thumbRetries) clearTimeout(timer)
+      thumbRetries.clear()
     },
 
     purge,

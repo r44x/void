@@ -55,6 +55,17 @@ export function openDb(dataDir: string): Db {
     rev INTEGER NOT NULL,
     UNIQUE (feed_id, guid)
   ) STRICT`)
+  // Columns added since the first release. A database from before them gains each one here.
+  const feedColumns = new Set((db.prepare('PRAGMA table_info(feeds)').all() as { name: string }[]).map((column) => column.name))
+  const addFeedColumn = (name: string, type: string) => {
+    if (!feedColumns.has(name)) db.exec(`ALTER TABLE feeds ADD COLUMN ${name} ${type}`)
+  }
+  // How a feed is paced: fetches that failed in a row, when it is next due, whether its site
+  // asked for the wait (or said it is gone), and how long the feed itself asks readers to leave.
+  addFeedColumn('failures', 'INTEGER NOT NULL DEFAULT 0')
+  addFeedColumn('next_at', 'INTEGER')
+  addFeedColumn('hold', 'INTEGER NOT NULL DEFAULT 0')
+  addFeedColumn('every_ms', 'INTEGER')
   db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
   db.exec('CREATE INDEX IF NOT EXISTS articles_newest ON articles (published_at, id)')
   // The epoch names this database. Devices use it to notice a replaced database.

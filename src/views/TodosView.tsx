@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useMediaQuery } from '../hooks.ts'
 import { Link, navigate, useQuery } from '../router.tsx'
 import {
@@ -56,6 +56,10 @@ export function TodosView({ listId }: { listId?: string }) {
   const selected = lists.find((list) => list.id === listId) ?? lists.find((list) => list.id === mainId)
   // "/lists?add" is where the app's "Add task" shortcut leads: the list shown on Home, ready for typing.
   const adding = useQuery().has('add')
+  // With room for it, every list is on the page at once, side by side. A phone shows one at a time, picked from a row of names.
+  const board = useMediaQuery('(min-width: 768px)')
+
+  if (board) return <Board lists={lists} todosByList={todosByList} mainId={mainId} wantedId={listId ?? (adding ? selected?.id : undefined)} adding={adding} />
 
   return (
     <div className="todos">
@@ -78,15 +82,82 @@ export function TodosView({ listId }: { listId?: string }) {
   )
 }
 
-/** Dragging a list only ever moves it along the row (phone) or the column (wider screens). */
+/** Dragging a list only ever moves it along the row. */
 const alongRow: Modifier = ({ transform }) => ({ ...transform, y: 0 })
+
+type BoardProps = { lists: List[]; todosByList: Map<string, Todo[]>; mainId: string | undefined; wantedId: string | undefined; adding: boolean }
+
+/**
+ * Every list side by side, each a column with its own tasks. The columns stand in one row, which scrolls
+ * sideways when there are more than fit, and are dragged into a new order by the grip in their heading.
+ */
+function Board({ lists, todosByList, mainId, wantedId, adding }: BoardProps) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const toIndex = lists.findIndex((list) => list.id === over.id)
+    if (toIndex >= 0) moveList(String(active.id), toIndex)
+  }
+  // A list asked for by its address (from Home, or one just made) is brought into view.
+  const row = useRef<HTMLDivElement>(null)
+  const wantedHere = wantedId !== undefined && lists.some((list) => list.id === wantedId)
+  useEffect(() => {
+    if (wantedHere) row.current?.querySelector(`[data-list="${wantedId}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [wantedId, wantedHere])
+
+  return (
+    <div className="board" ref={row}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[alongRow]} onDragEnd={onDragEnd}>
+        <SortableContext items={lists.map((list) => list.id)} strategy={horizontalListSortingStrategy}>
+          {lists.map((list, index) => (
+            <ListColumn
+              key={list.id}
+              list={list}
+              todos={todosByList.get(list.id) ?? NO_TODOS}
+              isMain={list.id === mainId}
+              index={index}
+              listCount={lists.length}
+              adding={adding && list.id === wantedId}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+      <div className="list-column new">
+        <NewList />
+        {lists.length === 0 && <p className="dim empty">No lists yet. Name your first one to begin.</p>}
+      </div>
+    </div>
+  )
+}
+
+/** One list on the board. Its heading carries the grip it is dragged by. */
+function ListColumn(props: Omit<PanelProps, 'column'>) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: props.list.id })
+  return (
+    <ListPanel
+      {...props}
+      column={{
+        ref: setNodeRef,
+        style: { transform: CSS.Translate.toString(transform), transition },
+        dragging: isDragging,
+        grip: (
+          <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder list: ${props.list.name}`}>
+            ::
+          </button>
+        ),
+      }}
+    />
+  )
+}
 
 /**
  * The lists, as tabs that can be dragged into a new order: straight away with a mouse,
  * after a short hold with a finger, so that a moving finger still scrolls the row.
  */
 function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedId?: string; todosByList: Map<string, Todo[]> }) {
-  const column = useMediaQuery('(min-width: 768px)')
   const [sorting, setSorting] = useState(false)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -103,12 +174,12 @@ function ListTabs({ lists, selectedId, todosByList }: { lists: List[]; selectedI
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        modifiers={[column ? verticalOnly : alongRow]}
+        modifiers={[alongRow]}
         onDragStart={() => setSorting(true)}
         onDragEnd={onDragEnd}
         onDragCancel={() => setSorting(false)}
       >
-        <SortableContext items={lists.map((list) => list.id)} strategy={column ? verticalListSortingStrategy : horizontalListSortingStrategy}>
+        <SortableContext items={lists.map((list) => list.id)} strategy={horizontalListSortingStrategy}>
           {lists.map((list) => (
             <ListTab
               key={list.id}
@@ -142,22 +213,23 @@ function ListTab({ list, current, done, total }: { list: List; current: boolean;
       {/* Not draggable in the browser's own sense, which would cut our drag short. */}
       <Link to={`/lists/${list.id}`} replace draggable={false} aria-current={current ? 'page' : undefined}>
         <Steady className="list-name">{list.name}</Steady>
-        {/* How far along a checklist is ("2/6"), or how many notes there are ("6"). */}
-        {total > 0 &&
-          (notes ? (
-            <span className="count" title={total === 1 ? '1 note' : `${total} notes`}>
-              {total}
-            </span>
-          ) : (
-            <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>
-              {done}/{total}
-            </span>
-          ))}
+        <Progress notes={notes} done={done} total={total} />
       </Link>
-      <span className="grip dim" aria-hidden="true">
-        ::
-      </span>
     </div>
+  )
+}
+
+/** How far along a checklist is ("2/6"), or how many notes there are ("6"). Nothing for an empty list. */
+function Progress({ notes, done, total }: { notes: boolean; done: number; total: number }) {
+  if (total === 0) return null
+  return notes ? (
+    <span className="count" title={total === 1 ? '1 note' : `${total} notes`}>
+      {total}
+    </span>
+  ) : (
+    <span className={done === total ? 'count all-done' : 'count'} title={`${done} of ${total} done`}>
+      {done}/{total}
+    </span>
   )
 }
 
@@ -186,10 +258,26 @@ function NewList() {
   )
 }
 
-function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: number; listCount: number; adding: boolean }) {
-  const { list, todos, isMain, index, listCount, adding } = props
+type PanelProps = {
+  list: List
+  todos: Todo[]
+  isMain: boolean
+  index: number
+  listCount: number
+  adding: boolean
+  /** Set when the list is one column of the board: what makes it draggable there. */
+  column?: { ref: (element: HTMLElement | null) => void; style: CSSProperties; dragging: boolean; grip: ReactNode }
+}
+
+/**
+ * A list with its tasks. Alone on a phone's screen, everything that can be done to the list is spelled out
+ * under it. As a column of the board those actions stay folded behind "more", so several lists read side by side.
+ */
+function ListPanel(props: PanelProps) {
+  const { list, todos, isMain, index, listCount, adding, column } = props
   const [renaming, setRenaming] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [unfolded, setUnfolded] = useState(false)
   const notes = list.kind === 'notes'
   const doneCount = notes ? 0 : todos.filter((todo) => todo.done).length
 
@@ -202,8 +290,20 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
   }, [todos])
 
+  const clear = doneCount > 0 && (
+    <button type="button" onClick={() => clearCompleted(list.id)}>
+      clear completed ({doneCount})
+    </button>
+  )
+
   return (
-    <section className="list-panel">
+    <section
+      className={`list-panel${column ? ' list-column' : ''}${column?.dragging ? ' dragging' : ''}`}
+      ref={column?.ref}
+      style={column?.style}
+      data-list={list.id}
+      aria-label={list.name}
+    >
       <h2>
         {renaming ? (
           <InlineEdit
@@ -216,21 +316,30 @@ function ListPanel(props: { list: List; todos: Todo[]; isMain: boolean; index: n
             onCancel={() => setRenaming(false)}
           />
         ) : (
-          <span>{list.name}</span>
+          <span className="list-title">
+            <span className="list-name">{list.name}</span>
+            {column && <Progress notes={notes} done={doneCount} total={todos.length} />}
+          </span>
         )}
         {isMain && <span className="tag ok">on home</span>}
+        {column && !renaming && (
+          <span className="column-tools">
+            <button type="button" className="fold" aria-expanded={unfolded} title="Rename, reorder, delete and more" onClick={() => setUnfolded(!unfolded)}>
+              <Steady>{unfolded ? 'less' : 'more'}</Steady>
+            </button>
+            {column.grip}
+          </span>
+        )}
       </h2>
 
       {todos.length === 0 && <p className="dim empty">{notes ? 'No notes here yet.' : 'Nothing on this list.'}</p>}
       <SortableTodos listId={list.id} todos={todos} notes={notes} listRef={listRef} />
       <AddTodo listId={list.id} notes={notes} focus={adding} onAdded={(id) => (added.current = id)} />
 
-      <div className="list-actions">
-        {doneCount > 0 && (
-          <button type="button" onClick={() => clearCompleted(list.id)}>
-            clear completed ({doneCount})
-          </button>
-        )}
+      {/* Folded, a column still offers the one action that belongs to the tasks themselves. */}
+      {column && !unfolded && clear && <div className="list-actions">{clear}</div>}
+      <div className="list-actions" hidden={column !== undefined && !unfolded}>
+        {clear}
         <button type="button" onClick={() => setRenaming(true)}>
           rename
         </button>
@@ -336,13 +445,7 @@ function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
         </button>
       )}
       {editing ? (
-        <>
-          <TodoEditor todo={todo} notes={notes} start={editing} onClose={() => setEditing(null)} />
-          {/* Kept from stealing focus, so pressing it does not first save the edit. */}
-          <button type="button" className="del warn" onMouseDown={(event) => event.preventDefault()} onClick={() => deleteTodo(todo.id)}>
-            delete
-          </button>
-        </>
+        <TodoEditor todo={todo} notes={notes} start={editing} onClose={() => setEditing(null)} />
       ) : (
         <button
           type="button"
@@ -362,14 +465,19 @@ function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
 }
 
 /**
- * A task's text and its note, edited together. Both are saved once focus leaves the pair, or on
- * Enter in the text (Ctrl+Enter in the note, where Enter starts a new line). Escape saves nothing.
+ * A task's text and its note, edited together, with the way to delete it beside them. Both are saved
+ * once focus leaves the three, or on Enter in the text (Ctrl+Enter in the note, where Enter starts a
+ * new line). Escape saves nothing. Leaving the screen saves too: on a phone the back button does that
+ * without the fields ever losing focus.
  */
 function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolean; start: 'text' | 'note'; onClose: () => void }) {
   const [text, setText] = useState(todo.text)
   const [note, setNote] = useState(todo.note)
   const box = useRef<HTMLDivElement>(null)
+  const del = useRef<HTMLButtonElement>(null)
   const noteField = useRef<HTMLTextAreaElement>(null)
+  // Set once the edit has been saved, dropped, or the task deleted, so that leaving does not save it again.
+  const settled = useRef(false)
 
   useEffect(() => {
     if (start !== 'note') return
@@ -378,23 +486,43 @@ function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolea
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [start])
 
-  const save = () => {
+  const write = () => {
     const cleanText = text.trim()
     const cleanNote = note.trim()
     // A task cannot lose its text: an emptied one keeps what it had.
     if (cleanText && cleanText !== todo.text) setTodoText(todo.id, cleanText)
     if (cleanNote !== todo.note) setTodoNote(todo.id, cleanNote)
+  }
+  const save = () => {
+    if (!settled.current) write()
+    settled.current = true
     onClose()
   }
+  const drop = () => {
+    settled.current = true
+    onClose()
+  }
+  // What is in the fields when the editor is taken off the screen under the writer's hands.
+  const latest = useRef(write)
+  latest.current = write
+  useEffect(
+    () => () => {
+      if (!settled.current) latest.current()
+    },
+    [],
+  )
+
   const onBlur = (event: FocusEvent) => {
-    if (!box.current?.contains(event.relatedTarget)) save()
+    const to = event.relatedTarget
+    if (!box.current?.contains(to) && to !== del.current) save()
   }
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') onClose()
+    if (event.key === 'Escape') drop()
     else if (event.key === 'Enter' && (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey)) save()
   }
 
   return (
+    <>
     <div className="todo-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
       <input
         className="edit"
@@ -418,5 +546,21 @@ function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolea
         onChange={(event) => setNote(event.currentTarget.value)}
       />
     </div>
+    {/* A press with the mouse does not take the focus, so it does not first save the edit. Reached with Tab, it is still part of the edit. */}
+    <button
+      ref={del}
+      type="button"
+      className="del warn"
+      onMouseDown={(event) => event.preventDefault()}
+      onBlur={onBlur}
+      onKeyDown={(event) => event.key === 'Escape' && drop()}
+      onClick={() => {
+        settled.current = true
+        deleteTodo(todo.id)
+      }}
+    >
+      delete
+    </button>
+    </>
   )
 }

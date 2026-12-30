@@ -17,4 +17,10 @@ test('a check of the feeds is summed up in a few words and in full', () => {
   })
   assert.deepEqual(checkSummary({ checked: 4, added: 0, failed: 4, pending: 0 }), { short: 'none answered', long: 'None of your 4 feeds could be read.', trouble: true })
   assert.deepEqual(checkSummary({ checked: 0, added: 0, failed: 0, pending: 0 }), { short: 'no feeds yet', long: 'There are no feeds to check yet.', trouble: false })
+  assert.deepEqual(checkSummary({ checked: 0, added: 0, failed: 0, pending: 0, skipped: 13 }), { short: 'just checked', long: 'Your 13 feeds were checked moments ago.', trouble: false })
+  assert.deepEqual(checkSummary({ checked: 2, added: 1, failed: 0, pending: 0, skipped: 1 }), {
+    short: '1 new',
+    long: 'Checked 2 feeds: 1 new article. 1 feed was left alone: checked moments ago, or the site asked for a pause.',
+    trouble: false,
+  })
 })

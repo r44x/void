@@ -20,7 +20,13 @@ export type ParsedItem = {
   image: string | null
 }
 
-export type ParsedFeed = { title: string; siteUrl: string | null; items: ParsedItem[] }
+export type ParsedFeed = {
+  title: string
+  siteUrl: string | null
+  items: ParsedItem[]
+  /** How long the feed itself asks readers to leave between visits, in milliseconds, or null if it does not say. */
+  everyMs: number | null
+}
 
 const isElement = (node: AnyNode): node is Element => node.type === 'tag'
 const kids = (el: Element, name: string): Element[] => el.children.filter((n): n is Element => isElement(n) && n.name === name)
@@ -135,6 +141,17 @@ function atomEntry(entry: Element, base: string): ParsedItem | null {
   })
 }
 
+const PERIODS: Record<string, number> = { hourly: 3_600_000, daily: 86_400_000, weekly: 7 * 86_400_000, monthly: 30 * 86_400_000, yearly: 365 * 86_400_000 }
+
+/** RSS's <ttl> (minutes) and the syndication module's "so many times a period", whichever asks for more patience. */
+function askedInterval(scope: Element): number | null {
+  const ttl = Number(text(kid(scope, 'ttl'))) * 60_000
+  const period = PERIODS[text(kid(scope, 'sy:updatePeriod')).toLowerCase()] ?? 0
+  const times = Number(text(kid(scope, 'sy:updateFrequency'))) || 1
+  const asked = [ttl, times > 0 ? period / times : 0].filter((ms) => Number.isFinite(ms) && ms > 0)
+  return asked.length > 0 ? Math.round(Math.max(...asked)) : null
+}
+
 /** Returns null when the text is not a feed at all. */
 export function parseFeed(xml: string, feedUrl: string): ParsedFeed | null {
   const doc = parseDocument(xml, { xmlMode: true, decodeEntities: true })
@@ -148,6 +165,7 @@ export function parseFeed(xml: string, feedUrl: string): ParsedFeed | null {
       title: plainText(text(kid(root, 'title'))),
       siteUrl,
       items: present(kids(root, 'entry').map((entry) => atomEntry(entry, siteUrl ?? feedUrl))),
+      everyMs: askedInterval(root),
     }
   }
   if (root.name === 'rss' || root.name === 'rdf:RDF') {
@@ -160,6 +178,7 @@ export function parseFeed(xml: string, feedUrl: string): ParsedFeed | null {
       title: plainText(text(kid(channel, 'title'))),
       siteUrl,
       items: present(items.map((item) => rssItem(item, siteUrl ?? feedUrl))),
+      everyMs: askedInterval(channel),
     }
   }
   return null

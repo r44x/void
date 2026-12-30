@@ -42,6 +42,8 @@ export type FeedCheck = {
   failed: number
   /** Feeds that had not answered when the server stopped waiting; they carry on in the background. */
   pending: number
+  /** Feeds left alone: checked moments ago, asked by their site to be left alone, or gone for good. */
+  skipped?: number
 }
 
 /** An article as the server sends it. */

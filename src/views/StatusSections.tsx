@@ -18,6 +18,7 @@ const SYNC_WORDS = {
   syncing: 'syncing',
   unreachable: 'server out of reach',
   refused: 'refused by the server',
+  unsaved: 'could not save on this device',
 } as const
 
 /**
@@ -47,6 +48,11 @@ export function StatusSections() {
               </button>
             </span>
           </Row>
+          {sync.state === 'unsaved' && (
+            <Row label="what to do">
+              <span className="warn">Your last changes are on screen but not saved here, so keep VOID open. The device's storage may be full; reloading VOID may help, but loses them.</span>
+            </Row>
+          )}
           <Row label="waiting to send">
             {sync.pending === 0 ? <span className="dim">nothing</span> : <span className="warn">{sync.pending} changes, kept on this device</span>}
           </Row>

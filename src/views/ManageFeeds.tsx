@@ -150,6 +150,13 @@ type Run = <T>(label: string, request: () => Promise<Outcome<T>>, done: (value: 
 function FeedRow({ feed, held, now, run }: { feed: FeedInfo; held: number; now: number; run: Run }) {
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // A second tap on "yes, remove" would ask for a feed that is already gone.
+  const [removing, setRemoving] = useState(false)
+  const remove = async () => {
+    if (removing) return
+    setRemoving(true)
+    if (!(await run('Removing…', () => removeFeed(feed.id), () => `Removed "${feed.title}".`))) setRemoving(false)
+  }
   return (
     <li className="feed-row">
       <div className="feed-main">
@@ -181,11 +188,7 @@ function FeedRow({ feed, held, now, run }: { feed: FeedInfo; held: number; now: 
         {confirming ? (
           <>
             <span className="warn">remove with its articles?</span>
-            <button
-              type="button"
-              className="warn"
-              onClick={() => void run('Removing…', () => removeFeed(feed.id), () => `Removed "${feed.title}".`)}
-            >
+            <button type="button" className="warn" disabled={removing} onClick={() => void remove()}>
               yes, remove
             </button>
             <button type="button" onClick={() => setConfirming(false)}>

@@ -13,7 +13,8 @@ import { countOutbox, forgetRecords, openLocalDb, persistWrites, readAllRecords,
  * with the same rules as everywhere else (shared/records.ts).
  */
 
-export type SyncState = 'synced' | 'syncing' | 'unreachable' | 'refused'
+/** 'unsaved': a change is on screen but could not be saved on this device, so closing VOID now would lose it. */
+export type SyncState = 'synced' | 'syncing' | 'unreachable' | 'refused' | 'unsaved'
 export type SyncStatus = {
   state: SyncState
   /** Local writes not yet confirmed by the server. */
@@ -115,14 +116,51 @@ export function writeMany(changes: Change[]): void {
   if (writes.length === 0) return
   status = { ...status, pending: status.pending + writes.length }
   emit()
-  persistWrites(db, writes, clock.last).then(
-    () => {
-      channel?.postMessage('changed')
-      scheduleSync(WRITE_SETTLE_MS)
-    },
-    (error: unknown) => console.error('VOID could not save a change on this device', error),
-  )
+  void save(writes).then((saved) => {
+    if (!saved) return setStatus({ state: 'unsaved' })
+    channel?.postMessage('changed')
+    scheduleSync(WRITE_SETTLE_MS)
+  })
 }
+
+type Write = { record: SyncRecord; op: Op }
+
+/** Writes that are on screen but could not be saved on this device. They are tried again with every later write and sync. */
+let unsaved: Write[] = []
+let saving: Promise<unknown> = Promise.resolve()
+
+/**
+ * Saves writes on the device, one batch after another, along with any that failed before.
+ * Resolves to false if they could not be saved: the device's storage is full, or the browser
+ * has closed it behind our back. For the second, a fresh connection is tried once.
+ */
+function save(writes: Write[]): Promise<boolean> {
+  const run = saving.then(async () => {
+    // What failed before is saved as the record stands now, not as it stood then.
+    const batch = [...unsaved.map(({ record, op }) => ({ record: records.get(key(record.collection, record.id)) ?? record, op })), ...writes]
+    if (batch.length === 0) return true
+    try {
+      await persistWrites(db, batch, clock.last)
+    } catch (error) {
+      try {
+        const fresh = await openLocalDb()
+        await persistWrites(fresh, batch, clock.last)
+        db = fresh
+      } catch {
+        console.error('VOID could not save a change on this device', error)
+        unsaved = batch
+        return false
+      }
+    }
+    unsaved = []
+    return true
+  })
+  saving = run
+  return run
+}
+
+/** What is not saved here is the first thing to say, whatever the server's state. */
+const stateNow = (state: SyncState): SyncState => (unsaved.length > 0 ? 'unsaved' : state)
 
 /** Makes one local write. */
 export function write(collection: string, id: string, change: { fields?: Fields; deleted?: true }): void {
@@ -164,26 +202,29 @@ export async function syncNow(): Promise<void> {
   }
   running = true
   clearTimeout(timer)
-  if (status.state !== 'synced') setStatus({ state: 'syncing' })
+  if (status.state !== 'synced' && status.state !== 'unsaved') setStatus({ state: 'syncing' })
   try {
+    // Writes that could not be saved before may be saved now, and can then be sent.
+    if (unsaved.length > 0) await save([])
     do {
       runAgain = false
       const { remote, pending, rev, reset } = await withLock(() => syncAll(db, fetchFn))
       serverRev = rev
       if (reset) await reloadFromDevice()
       const changed = mergeIntoMemory(remote) || reset
-      status = { ...status, pending }
+      status = { ...status, pending: pending + unsaved.length }
       if (changed) {
         emit()
-        channel?.postMessage('changed')
+        // Another tab must drop what it holds after a reset, not merely add to it.
+        channel?.postMessage(reset ? 'reset' : 'changed')
       }
     } while (runAgain)
     failures = 0
     const lastSyncedAt = new Date().toISOString()
     localStorage.setItem(LAST_SYNC_KEY, lastSyncedAt)
-    setStatus({ state: 'synced', lastSyncedAt })
+    setStatus({ state: stateNow('synced'), lastSyncedAt })
   } catch (error) {
-    setStatus({ state: error instanceof SyncRefused ? 'refused' : 'unreachable' })
+    setStatus({ state: stateNow(error instanceof SyncRefused ? 'refused' : 'unreachable') })
     if (error instanceof SyncRefused) console.error('VOID sync was refused by the server', error)
     void askForBackgroundSync()
     if (document.visibilityState === 'visible') {
@@ -219,15 +260,31 @@ export function onServerEvent(name: string, handler: (data: string) => void): vo
   eventHandlers.set(name, handler)
 }
 
+const RECONNECT_AFTER_MS = [5_000, 15_000, 60_000]
+let reconnects = 0
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+
 function connectEvents() {
+  clearTimeout(reconnectTimer)
   if (events || document.visibilityState !== 'visible') return
-  events = new EventSource('/api/events')
+  const stream = new EventSource('/api/events')
+  events = stream
   for (const name of ['rev', 'articles']) {
-    events.addEventListener(name, (event) => eventHandlers.get(name)?.((event as MessageEvent<string>).data))
+    stream.addEventListener(name, (event) => eventHandlers.get(name)?.((event as MessageEvent<string>).data))
   }
+  stream.addEventListener('open', () => (reconnects = 0))
+  // A dropped connection is taken up again by the browser. But an answer that is not a stream at all
+  // (the proxy saying "bad gateway" while the server restarts) closes it for good, so then it is opened anew.
+  stream.addEventListener('error', () => {
+    if (stream.readyState !== EventSource.CLOSED || events !== stream) return
+    events = null
+    reconnectTimer = setTimeout(connectEvents, RECONNECT_AFTER_MS[Math.min(reconnects, RECONNECT_AFTER_MS.length - 1)]!)
+    reconnects++
+  })
 }
 
 function disconnectEvents() {
+  clearTimeout(reconnectTimer)
   events?.close()
   events = null
 }
@@ -253,7 +310,8 @@ async function reloadFromDevice() {
 }
 
 async function loadFromDevice() {
-  const [all, pending] = await Promise.all([readAllRecords(db), countOutbox(db)])
+  const [all, waiting] = await Promise.all([readAllRecords(db), countOutbox(db)])
+  const pending = waiting + unsaved.length
   const changed = mergeIntoMemory(all)
   if (changed || pending !== status.pending) {
     status = { ...status, pending }
@@ -295,5 +353,8 @@ export async function startStore(): Promise<LocalDb> {
   }, POLL_EVERY_MS)
   connectEvents()
   void syncNow()
+  // Asks the browser not to clear VOID's storage when the device runs short of space: it holds
+  // changes made offline that the server has not seen yet. An installed app is normally granted this.
+  void navigator.storage?.persist?.().catch(() => {})
   return db
 }

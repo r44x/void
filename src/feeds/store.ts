@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import type { FeedCheck, FeedInfo } from '../../shared/protocol.ts'
 import type { Fetch } from '../sync/engine.ts'
 import type { ArticleMeta, LocalDb } from '../sync/localDb.ts'
-import { forget, getCollection, onServerEvent } from '../sync/store.ts'
-import { chooseDoomed, dropArticles, newestFirst, readFeeds, syncArticles } from './articleSync.ts'
+import { forget, onServerEvent } from '../sync/store.ts'
+import { chooseDoomed, dropArticles, newestFirst, readFeeds, staleMarks, syncArticles } from './articleSync.ts'
 import { currentMarks } from './marks.ts'
 import { keepThumbs, setThumbDatabase } from './thumbs.ts'
 
@@ -78,7 +78,7 @@ export async function loadBody(id: number): Promise<string | null> {
   return (await db.get('bodies', id)) ?? null
 }
 
-/** Lets go of articles that have aged out, and of marks for articles this device no longer holds. */
+/** Lets go of articles that have aged out, and of marks that are of no more use (see staleMarks). */
 async function prune(): Promise<void> {
   const marks = currentMarks()
   const doomed = chooseDoomed(articles, marks, Date.now())
@@ -89,12 +89,8 @@ async function prune(): Promise<void> {
     for (const id of doomed) byId.delete(id)
     emit()
   }
-  // A mark for a newer article than any we hold may simply have arrived before its article.
   const newest = articles.reduce((max, article) => Math.max(max, article.id), 0)
-  const stale = getCollection('articleState')
-    .filter((record) => record.data.saved !== true && Number(record.id) <= newest && !byId.has(Number(record.id)))
-    .map((record) => record.id)
-  forget('articleState', stale)
+  forget('articleState', staleMarks(marks, (id) => byId.has(id), newest, Date.now()).map(String))
 }
 
 const fetchFn: Fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })

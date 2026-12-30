@@ -4,7 +4,7 @@ A personal home page: weather, an RSS reader and plain task lists. It runs on a 
 
 - **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them; once everything is read, the latest articles stay there, dimmed, under "Latest".
 - **Feeds** is an RSS and Atom reader: one stream with pictures (what is unread runs oldest first, everything and what is saved newest first), read and saved marks, and OPML import and export.
-- **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging.
+- **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging. On a screen with room for it every list is on the page at once, side by side in a row that scrolls sideways; a phone shows one list at a time.
 
 Everything keeps working offline and catches up when the server is back in reach.
 
@@ -27,7 +27,7 @@ For development, run `npm run dev:server` and `npm run dev` side by side. Vite s
 - `src/` is the web app (React, built by Vite, installable and cached for offline use).
 - `shared/` holds what both sides must agree on: clock stamps, records, what may be written, and limits.
 - `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder and a `backups` folder.
-- `Dockerfile` and `.github/workflows/image.yml` build the image for x86 and ARM when a `v*` tag is pushed.
+- `Dockerfile` and `.github/workflows/image.yml` build the image for x86 and ARM when a `v*` tag is pushed. `.github/workflows/test.yml` checks the types and runs the tests on every push to `main`.
 
 ## How sync works
 
@@ -42,6 +42,15 @@ Every screen reads from a copy of the data on the device (IndexedDB), so nothing
 ## How feeds work
 
 The server fetches every feed each half hour and keeps the articles. The "refresh" button above the articles (or the `r` key) has it fetch them all at once: `POST /api/feeds/refresh?wait=1` answers when the feeds have been read, or after 25 seconds, with how many articles were new and how many feeds failed. Devices only download them (`GET /api/articles`), so adding or removing a feed needs the server in reach, while reading does not.
+
+The server is a polite guest on the sites it reads:
+
+- A feed is fetched about every half hour, each at its own minute. A feed that asks for longer between visits (`<ttl>`, `sy:updatePeriod`, `Cache-Control: max-age`) is believed, up to four hours.
+- A feed that fails is left alone for longer each time: half an hour, then double that, up to a day. A site that says when to come back (`Retry-After`, or error 429) is obeyed, and not even "refresh" asks it sooner. A feed that answers "gone" (410) is not asked again.
+- "Refresh" leaves alone any feed fetched in the last five minutes.
+- Requests to one site go one at a time, a second apart, and reuse the connection. Feeds are asked only for what has changed (`ETag`, `Last-Modified`).
+- A feed that has moved for good (a 301 or 308 answer) is asked for at its new address from then on.
+- To find an article's picture only the head of its page is read. A picture whose site did not answer is tried twice more, twenty minutes apart.
 
 - Each device holds the newest 500 articles by date and everything saved, with their text and small pictures. Pictures inside an article are kept once they have been seen.
 - Read and saved marks are synced records like todos, so they work offline.

@@ -422,6 +422,8 @@ section h2 > :where(:not(:first-child)) {
 @media (min-width: 768px) {
   /* The top bar is as wide as the widest page and no wider, and on a very wide window the two sit in the middle together. */
   .app {
+    /* From the right edge of the page's content to the right edge of the window. */
+    --to-edge: calc(32px + max(0px, (100vw - 1464px) / 2));
     max-width: 1464px;
     margin: 0 auto;
     padding: 0 32px 32px;
@@ -439,6 +441,32 @@ section h2 > :where(:not(:first-child)) {
 
   .tabs {
     display: none;
+  }
+}
+
+/* ---- pages longer than the window ---- */
+
+/* Settings and weather can be longer than the window. From this width the top bar stays where it is and the page
+   scrolls under it. The page reaches the window's right edge, so its scrollbar stands where a window's would. */
+@media (min-width: 768px) {
+  .app:has(> .scroll-page) {
+    padding-bottom: 0;
+  }
+
+  main.scroll-page {
+    max-width: none;
+    height: calc(100dvh - 72px);
+    margin-right: calc(0px - var(--to-edge));
+    padding: 8px var(--to-edge) 32px 0;
+    overflow-y: auto;
+  }
+
+  main.scroll-page > * {
+    flex: none;
+  }
+
+  main.view-settings > * {
+    max-width: 640px;
   }
 }
 
@@ -768,9 +796,9 @@ h2 .edit {
   min-height: var(--row);
 }
 
-/* ---- the todos screen ---- */
+/* ---- the lists screen ---- */
 
-main.view-todos {
+main.view-lists {
   max-width: 960px;
 }
 
@@ -822,22 +850,19 @@ main.view-todos {
   color: var(--dim);
 }
 
-/* The grip shows only where the lists stand in a column and there is room for it. */
-.grip {
-  display: none;
-}
-
 .lists a[aria-current='page'] {
   color: var(--accent);
   font-weight: 500;
 }
 
-.lists .count {
+.lists .count,
+.list-title .count {
   font-weight: 400;
   color: var(--dim);
 }
 
-.lists .count.all-done {
+.lists .count.all-done,
+.list-title .count.all-done {
   color: var(--accent);
 }
 
@@ -862,6 +887,10 @@ main.view-todos {
   color: var(--dim);
 }
 
+.list-actions[hidden] {
+  display: none;
+}
+
 .list-actions button {
   min-height: var(--row);
   color: var(--dim);
@@ -882,80 +911,98 @@ main.view-todos {
   gap: 0 16px;
 }
 
+/* With room for it, every list is on the page at once: a row of columns, each with its own tasks. */
 @media (min-width: 768px) {
-  .todos {
-    flex-direction: row;
-    gap: 48px;
+  .app.on-lists {
+    padding-bottom: 0;
   }
 
-  .lists {
+  main.view-lists {
+    max-width: none;
+  }
+
+  /* The row fills the window below the top bar. More lists than fit scroll sideways; nothing scrolls the page.
+     It starts level with the top bar and runs on to the window's right edge, so a wide window shows more lists.
+     The margin on the left is room for the rows' focus rings, which the scrolling row would otherwise cut. */
+  .board {
+    display: flex;
+    align-items: flex-start;
+    gap: 0 40px;
+    height: calc(100dvh - 80px);
+    margin: 0 calc(0px - var(--to-edge)) 0 -12px;
+    padding: 0 32px 10px 12px;
+    overflow: auto hidden;
+  }
+
+  /* A column is as tall as its list, and never taller than the row: then its heading, its "add" line and its
+     actions stay where they are and only the tasks between them move. */
+  .list-column {
     flex: none;
+    display: flex;
     flex-direction: column;
-    width: 220px;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
-    border-bottom: 0;
+    width: 320px;
+    min-height: 0;
+    max-height: 100%;
+    background: var(--bg);
   }
 
-  .lists a {
-    justify-content: space-between;
+  .list-column.dragging {
+    position: relative;
+    z-index: 1;
+    outline: 1px solid var(--rule);
+    outline-offset: -1px;
   }
 
-  .list-name {
+  .list-column > * {
+    flex: none;
+  }
+
+  .list-column > h2 {
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .list-title {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    line-height: var(--row);
+  }
+
+  .list-title .list-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .grip {
-    display: block;
+  .column-tools {
     flex: none;
-    width: 32px;
-    line-height: var(--row);
-    text-align: right;
-    letter-spacing: 0.1em;
-    cursor: grab;
-  }
-
-  .new-list input {
-    width: 100%;
-  }
-
-  .list-panel {
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* The screen fills the window below the top bar and never scrolls. The list names stay where they are, and so
-     do a list's heading, its "add" line and its actions: only the tasks between them move. */
-  .app.on-todos {
-    padding-bottom: 0;
-  }
-
-  .todos {
-    height: calc(100dvh - 80px);
-  }
-
-  .lists {
-    min-height: 0;
-    padding-bottom: 16px;
-    overflow: hidden auto;
-    scrollbar-width: auto;
-  }
-
-  .list-panel {
     display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding-bottom: 16px;
+    align-items: center;
+    gap: 4px;
+    font-weight: 400;
   }
 
-  .list-panel > * {
-    flex: none;
+  .fold {
+    min-height: var(--row);
+    color: var(--dim);
   }
 
-  .list-panel > .todo-list {
+  .fold[aria-expanded='true'] {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .column-tools .handle {
+    min-width: 28px;
+    text-align: right;
+  }
+
+  .list-column > .todo-list {
     flex: 0 1 auto;
     min-height: 0;
     margin: 0 -12px;
@@ -964,14 +1011,28 @@ main.view-todos {
     scrollbar-gutter: stable;
   }
 
-  /* A scrolling column clips what it paints, so rings and outlines are drawn inside the rows. */
-  .lists :focus-visible,
-  .list-panel > .todo-list :focus-visible {
-    outline-offset: -2px;
+  .list-column > .list-actions {
+    margin-top: 4px;
   }
 
-  .list-tab.dragging {
-    outline-offset: -1px;
+  /* The last column holds the field that starts a new list, under a rule like the headings beside it. */
+  .list-column.new {
+    width: 200px;
+  }
+
+  .list-column.new .new-list {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .list-column.new .new-list input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* A scrolling pane clips what it paints, so rings and outlines are drawn inside the rows. */
+  .board :focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -1694,6 +1755,11 @@ button.refresh[aria-busy='true'] {
     padding: 0;
   }
 
+  /* The pane takes the focus only so that the keyboard scrolls it; a ring around half the window would say nothing. */
+  .reader:focus {
+    outline: none;
+  }
+
   .reader-idle {
     display: block;
     padding-top: 12px;
@@ -1784,7 +1850,8 @@ button.refresh[aria-busy='true'] {
 
 .home-scroll::-webkit-scrollbar,
 .list-panel > .todo-list::-webkit-scrollbar,
-.lists::-webkit-scrollbar,
+.board::-webkit-scrollbar,
+.scroll-page::-webkit-scrollbar,
 .home > .weather::-webkit-scrollbar,
 .stream::-webkit-scrollbar,
 .reader::-webkit-scrollbar,
@@ -1797,7 +1864,8 @@ button.refresh[aria-busy='true'] {
 
 .home-scroll::-webkit-scrollbar-thumb,
 .list-panel > .todo-list::-webkit-scrollbar-thumb,
-.lists::-webkit-scrollbar-thumb,
+.board::-webkit-scrollbar-thumb,
+.scroll-page::-webkit-scrollbar-thumb,
 .home > .weather::-webkit-scrollbar-thumb,
 .stream::-webkit-scrollbar-thumb,
 .reader::-webkit-scrollbar-thumb,
@@ -1810,6 +1878,8 @@ button.refresh[aria-busy='true'] {
 @supports not selector(::-webkit-scrollbar) {
   .home-scroll,
   .list-panel > .todo-list,
+  .board,
+  .scroll-page,
   .home > .weather,
   .stream,
   .reader,
@@ -1818,14 +1888,6 @@ button.refresh[aria-busy='true'] {
   .article-body table {
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
-  }
-
-  /* The list names scroll as a column only from this width; below it they are a row with no bar. */
-  @media (min-width: 768px) {
-    .lists {
-      scrollbar-width: thin;
-      scrollbar-color: var(--rule) transparent;
-    }
   }
 }
 

@@ -106,3 +106,22 @@ export function chooseDoomed(articles: ArticleMeta[], marks: Map<number, Mark>, 
   rest.sort(newestFirst)
   return [...doomed, ...rest.slice(ARTICLE_WINDOW).map((article) => article.id)]
 }
+
+/**
+ * Which marks this device may forget: those of articles it does not hold and that will not come back.
+ *
+ * An article outside the newest ARTICLE_WINDOW is not held, but it comes back when newer ones go
+ * (a feed is removed, old articles are cleared out), and it must then still be known as read. The
+ * server clears a read article out 30 days after it was read, so only a mark older than that, with
+ * a day to spare, is of no more use. A mark for a newer article than any held here may simply
+ * have arrived before its article.
+ */
+export function staleMarks(marks: Map<number, Mark>, held: (id: number) => boolean, newestId: number, now: number): number[] {
+  const stale: number[] = []
+  for (const [id, mark] of marks) {
+    if (id > newestId || held(id) || isHeld(mark.saved, mark.savedAt, now)) continue
+    if (mark.read && mark.readAt > now - READ_KEPT_MS - 24 * 60 * 60 * 1000) continue
+    stale.push(id)
+  }
+  return stale
+}

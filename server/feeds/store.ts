@@ -26,7 +26,22 @@ export type FeedRow = {
   error: string | null
   /** 1 if the feed lives on the home network, 0 if on the internet, null until its first fetch tells. */
   lan: number | null
+  /** Fetches that have failed in a row. */
+  failures: number
+  /** When the feed is next due, or null for half an hour after the last fetch. */
+  next_at: number | null
+  /** One of the HOLD_ values: whether the site itself asked for the wait, or said the feed is gone. */
+  hold: number
+  /** How long the feed asks readers to leave between visits, or null if it does not say. */
+  every_ms: number | null
 }
+
+/** The wait until `next_at` is this reader's own pacing: checking by hand may cut it short. */
+export const HOLD_NONE = 0
+/** The site asked for the wait (too many requests, or "retry after"): nothing cuts it short. */
+export const HOLD_ASKED = 1
+/** The site said the feed is gone for good: it is not fetched again. */
+export const HOLD_GONE = 2
 
 export type NewArticle = {
   guid: string
@@ -118,6 +133,16 @@ export function setFeedLan(db: Db, id: number, lan: boolean): void {
   db.prepare('UPDATE feeds SET lan = ? WHERE id = ?').run(Number(lan), id)
 }
 
+/** Notes that a feed has moved for good. False if another feed is already at the new address. */
+export function moveFeed(db: Db, id: number, url: string): boolean {
+  return transaction(db, () => {
+    if (db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(url, id)) return false
+    const changed = db.prepare('UPDATE feeds SET url = ? WHERE id = ?').run(url, id).changes > 0
+    if (changed) bumpRev(db)
+    return changed
+  })
+}
+
 /** Sets the user's own name for a feed, or with null goes back to the feed's own title. */
 export function renameFeed(db: Db, id: number, title: string | null): boolean {
   return transaction(db, () => {
@@ -144,20 +169,38 @@ export function deleteFeed(db: Db, id: number): number[] {
 export function recordFetch(
   db: Db,
   id: number,
-  result: { at: number; error: string | null; etag?: string | null; lastModified?: string | null; title?: string; siteUrl?: string | null },
+  result: {
+    at: number
+    error: string | null
+    etag?: string | null
+    lastModified?: string | null
+    title?: string
+    siteUrl?: string | null
+    /** Pacing: left as it was when not given. */
+    failures?: number
+    nextAt?: number | null
+    hold?: number
+    everyMs?: number | null
+  },
 ): void {
   transaction(db, () => {
     const before = feedRow(db, id)
     if (!before) return
     const title = result.title || before.title
     const siteUrl = result.siteUrl === undefined ? before.site_url : result.siteUrl
-    db.prepare('UPDATE feeds SET fetched_at = ?, error = ?, etag = ?, last_modified = ?, title = ?, site_url = ? WHERE id = ?').run(
+    db.prepare(
+      'UPDATE feeds SET fetched_at = ?, error = ?, etag = ?, last_modified = ?, title = ?, site_url = ?, failures = ?, next_at = ?, hold = ?, every_ms = ? WHERE id = ?',
+    ).run(
       result.at,
       result.error,
       result.etag === undefined ? before.etag : result.etag,
       result.lastModified === undefined ? before.last_modified : result.lastModified,
       title,
       siteUrl,
+      result.failures ?? before.failures,
+      result.nextAt === undefined ? before.next_at : result.nextAt,
+      result.hold ?? before.hold,
+      result.everyMs === undefined ? before.every_ms : result.everyMs,
       id,
     )
     // Devices show the feed's name and its error, so they need to hear when either changes.
@@ -261,9 +304,16 @@ function windowIds(db: Db): Set<number> {
  */
 function resendNewcomers(db: Db, before: Set<number>): void {
   const renumber = db.prepare('UPDATE articles SET rev = ? WHERE id = ?')
+  // A device may have let go of a newcomer's read or saved mark along with the article, so the mark is sent again too.
+  const remark = db.prepare(`UPDATE records SET rev = ? WHERE collection = 'articleState' AND id = ?`)
+  const marksAt = Number(getMeta(db, 'rev') ?? 0)
+  let marksRev = marksAt
   for (const id of windowIds(db)) {
-    if (!before.has(id)) renumber.run(bumpRev(db), id)
+    if (before.has(id)) continue
+    renumber.run(bumpRev(db), id)
+    if (remark.run(marksRev + 1, String(id)).changes > 0) marksRev++
   }
+  if (marksRev !== marksAt) setMeta(db, 'rev', String(marksRev))
 }
 
 /**

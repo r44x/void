@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { fakeNet, testServer } from '../../server/testing.ts'
 import type { Fetch } from '../sync/engine.ts'
 import { openLocalDb, type ArticleMeta } from '../sync/localDb.ts'
-import { chooseDoomed, dropArticles, readFeeds, syncArticles, type Mark } from './articleSync.ts'
+import { chooseDoomed, dropArticles, readFeeds, staleMarks, syncArticles, type Mark } from './articleSync.ts'
 
 const T0 = Date.UTC(2026, 11, 28, 12)
 const DAY = 24 * 60 * 60 * 1000
@@ -142,4 +142,16 @@ test('an article un-saved by a slip is kept for 30 days; the newest 500 are the 
   assert.ok(!doomed.has(3), 'the lowest id, but the newest article')
   assert.equal(articles.filter((a) => !doomed.has(a.id)).length, 501)
   assert.ok(!doomed.has(100) && doomed.has(609), 'what goes is what was published earliest')
+})
+
+test('a read mark outlives its article leaving the device, so the article is still read if it comes back', () => {
+  const marks = new Map<number, Mark>([
+    [1, { read: true, saved: false, readAt: T0 - 5 * DAY, savedAt: 0 }], // read last week, pushed out of the newest 500
+    [2, { read: true, saved: false, readAt: T0 - 32 * DAY, savedAt: 0 }], // read so long ago the server has cleared the article out
+    [3, { read: false, saved: false, readAt: T0 - 5 * DAY, savedAt: 0 }], // marked unread again: the same as no mark
+    [4, { read: true, saved: false, readAt: T0 - 60 * DAY, savedAt: T0 - DAY }], // un-saved yesterday
+    [5, { read: true, saved: false, readAt: T0 - 60 * DAY, savedAt: 0 }], // old, but its article is still here
+    [9, { read: true, saved: false, readAt: T0 - 60 * DAY, savedAt: 0 }], // newer than any article here: may have arrived first
+  ])
+  assert.deepEqual(staleMarks(marks, (id) => id === 5, 8, T0), [2, 3])
 })

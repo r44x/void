@@ -228,7 +228,12 @@ function Stream({ saved }: { saved: boolean }) {
     const before = wasOpen.current
     wasOpen.current = openId
     if (wide) {
-      if (openId) readerRef.current?.scrollTo(0, 0)
+      if (openId) {
+        readerRef.current?.scrollTo(0, 0)
+        // Stepping with j and k leaves nothing focused. The article takes the focus then, so that the
+        // arrow keys, space and page up and down scroll what is being read.
+        if (document.activeElement === document.body) readerRef.current?.focus({ preventScroll: true })
+      }
       // Cards fill the whole width until one is opened, then stand in fewer columns beside the reader.
       // Either way they move, so the one just opened or closed is brought back to the middle.
       if (cards && (before === null) !== (openId === null)) {
@@ -239,7 +244,11 @@ function Stream({ saved }: { saved: boolean }) {
     window.scrollTo(0, openId ? 0 : listScroll.current)
   }, [openId, wide])
   useEffect(() => {
-    if (wide && openId) streamRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+    const stream = streamRef.current
+    if (!wide || !openId || !stream) return
+    // The list's heading stays at the top of the pane, over the rows: a row brought into view must stop below it.
+    stream.style.scrollPaddingTop = `${stream.querySelector<HTMLElement>('.stream-head')?.offsetHeight ?? 0}px`
+    stream.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [openId, wide])
 
   const [menuId, setMenuId] = useState<number | null>(null)
@@ -410,7 +419,7 @@ function Stream({ saved }: { saved: boolean }) {
       )}
 
       {openId !== null && (
-        <article className="reader" ref={readerRef}>
+        <article className="reader" ref={readerRef} tabIndex={-1}>
           {open ? (
             // A new article is a new reader: nothing of the one before, pictures least of all, is carried over.
             <Reader

@@ -55,7 +55,11 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
   const broadcast = (event: string, data: string) => {
     for (const tell of watchers) tell(event, data)
   }
-  feeds.subscribe((rev) => broadcast('articles', String(rev)))
+  feeds.subscribe((rev) => {
+    broadcast('articles', String(rev))
+    // Articles that come back into the newest 500 bring their read and saved marks with them, which are records.
+    broadcast('rev', String(currentRev(db)))
+  })
 
   // The event stream must reach the device as it is written, so it is never compressed.
   const compressed = compress()

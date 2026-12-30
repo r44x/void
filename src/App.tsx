@@ -44,6 +44,7 @@ function Clock() {
 
 function SyncBadge() {
   const { state, pending } = useSyncStatus()
+  if (state === 'unsaved') return <span className="badge bad">not saved</span>
   if (state === 'refused') return <span className="badge bad">sync refused</span>
   if (state === 'unreachable') return <span className="badge bad">{pending > 0 ? `offline · ${pending} waiting` : 'offline'}</span>
   if (state === 'syncing') return <span className="dim">syncing</span>
@@ -64,7 +65,7 @@ export function App() {
   }, [oldLists])
   // Trouble is spelled out in the top bar, which on a phone leaves no room for the day and time as well.
   const { state } = useSyncStatus()
-  const troubled = state === 'unreachable' || state === 'refused'
+  const troubled = state === 'unreachable' || state === 'refused' || state === 'unsaved'
   useAppearanceOnPage()
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
@@ -103,7 +104,7 @@ export function App() {
         </Link>
       </header>
 
-      <main className={`view-${view}`}>
+      <main className={view === 'settings' || view === 'weather' ? `view-${view} scroll-page` : `view-${view}`}>
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'lists' && <TodosView listId={path.split('/')[2]} />}

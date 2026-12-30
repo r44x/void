@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import sharp from 'sharp'
 import type { ArticlesResponse } from '../../shared/protocol.ts'
 import type { Op } from '../../shared/records.ts'
-import { applyOps } from '../records.ts'
+import { applyOps, changesSince, currentRev } from '../records.ts'
 import { fakeNet, testServer } from '../testing.ts'
 import { FeedProblem } from './service.ts'
 
@@ -460,11 +460,14 @@ test('a feed whose first fetches fail still takes only the newest once it answer
 })
 
 test('feed:// addresses work, and a feed is never queued twice', async (t) => {
+  let now = T0
   const { net, asked } = fakeNet({ 'https://kernel.example/feed.xml': xml(rss([{ id: 'a', link: null }])) })
-  const { feeds } = testServer(t, { net, now: () => T0 })
+  const { feeds } = testServer(t, { net, now: () => now })
   assert.equal((await feeds.addFeed('feed://kernel.example/feed.xml')).feed.url, 'https://kernel.example/feed.xml')
   assert.equal((await feeds.addFeed('feed:https://kernel.example/feed.xml')).added, false)
   asked.length = 0
+  assert.equal(feeds.refreshAll(), 0, 'fetched a moment ago, so left alone')
+  now += 6 * 60_000
   assert.equal(feeds.refreshAll(), 1)
   assert.equal(feeds.refreshAll(), 0, 'already waiting to be fetched')
   await feeds.idle()
@@ -587,20 +590,249 @@ test('checking every feed on request waits for the answers and says what came of
     'https://down.example/feed.xml': () => new Response('oops', { status: 503 }),
     'https://slow.example/feed.xml': () => new Promise<Response>((resolve) => (slow = () => resolve(new Response(rss([{ id: 's' }], 'Slow'))))),
   })
-  const { feeds } = testServer(t, { net, now: () => T0 })
+  let now = T0
+  const later = () => (now += 6 * 60_000)
+  const { feeds } = testServer(t, { net, now: () => now })
   await feeds.addFeed('https://kernel.example/feed.xml')
   feeds.importOpml('<opml><body><outline text="Down" xmlUrl="https://down.example/feed.xml"/></body></opml>')
   await feeds.idle()
 
-  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 0, failed: 1, pending: 0 }, 'nothing new, and one feed is down')
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 0, added: 0, failed: 0, pending: 0, skipped: 2 }, 'feeds fetched moments ago are left alone')
+  later()
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 0, failed: 1, pending: 0, skipped: 0 }, 'nothing new, and one feed is down')
   items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
-  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 2, failed: 1, pending: 0 })
+  later()
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 2, added: 2, failed: 1, pending: 0, skipped: 0 })
 
   // A feed that does not answer in time is reported as pending, and a fetch already under way is waited for, not started twice.
   feeds.importOpml('<opml><body><outline text="Slow" xmlUrl="https://slow.example/feed.xml"/></body></opml>')
-  assert.deepEqual(await feeds.refreshAllAndWait(20), { checked: 3, added: 0, failed: 1, pending: 1 })
+  later()
+  assert.deepEqual(await feeds.refreshAllAndWait(20), { checked: 3, added: 0, failed: 1, pending: 1, skipped: 0 })
   const waited = feeds.refreshAllAndWait()
   slow!()
-  assert.deepEqual(await waited, { checked: 3, added: 1, failed: 1, pending: 0 })
+  assert.deepEqual(await waited, { checked: 1, added: 1, failed: 0, pending: 0, skipped: 2 }, 'the two that answered a moment ago are not asked again')
   await feeds.idle()
+})
+
+test('an article that comes back into the newest 500 brings its read mark with it', async (t) => {
+  let now = T0
+  let batch = 0
+  const { net } = fakeNet({
+    'https://old.example/feed.xml': () => new Response(rss([{ id: 'old', link: null, date: T0 - 20 * DAY }], 'Old')),
+    'https://busy.example/feed.xml': () => new Response(rss(Array.from({ length: 180 }, (_, i) => ({ id: `${batch}-${i}`, link: null })), 'Busy')),
+  })
+  const { feeds, db } = testServer(t, { net, now: () => now })
+  await feeds.addFeed('https://old.example/feed.xml')
+  const old = feeds.page(0).articles[0]!
+  applyOps(db, [{ collection: 'articleState', id: String(old.id), ts: stamp(now), fields: { read: true } } satisfies Op])
+  const busy = (await feeds.addFeed('https://busy.example/feed.xml')).feed
+  for (batch = 1; batch <= 3; batch++) {
+    now += 31 * 60_000
+    feeds.refreshAll()
+    await feeds.idle()
+  }
+  // A device that is level with the server: it has let the old article go, and its mark with it.
+  const articlesAt = feeds.rev()
+  const marksAt = currentRev(db)
+  assert.ok(!feeds.page(0).articles.some((a) => a.id === old.id) && feeds.page(0).more, 'the old article is outside the newest 500')
+
+  feeds.removeFeed(busy.id)
+  assert.deepEqual(feeds.page(articlesAt).articles.map((a) => a.id), [old.id], 'the article is sent again')
+  assert.deepEqual(changesSince(db, marksAt).map((record) => [record.id, record.data.read]), [[String(old.id), true]], 'and so is its mark')
+})
+
+// --- being a good guest on the sites it reads ---------------------------------
+
+const HOUR = 60 * 60_000
+/** A feed service whose scheduled round is run by hand: the clock is moved, then the round that a minute's tick would run. */
+function paced(t: Parameters<typeof testServer>[0], pages: Parameters<typeof fakeNet>[0]) {
+  const clock = { now: T0 }
+  const { net, asked } = fakeNet(pages)
+  const server = testServer(t, { net, now: () => clock.now })
+  /** Moves the clock on and runs the scheduled round. Returns the addresses asked for in it. */
+  const after = async (ms: number): Promise<string[]> => {
+    clock.now += ms
+    asked.length = 0
+    server.feeds.poll()
+    await server.feeds.idle()
+    return [...asked]
+  }
+  return { ...server, clock, asked, after }
+}
+
+test('a feed that fails is left alone for longer each time, up to a day, and comes back to half an hour once it works', async (t) => {
+  let down = false
+  const FEED = 'https://kernel.example/feed.xml'
+  const { feeds, after } = paced(t, { [FEED]: () => (down ? new Response('oops', { status: 500 }) : new Response(rss([{ id: 'a', link: null }]))) })
+  await feeds.addFeed(FEED)
+  await feeds.idle()
+  assert.deepEqual(await after(29 * 60_000), [], 'not due before half an hour')
+  assert.deepEqual(await after(60_000), [FEED])
+
+  down = true
+  assert.deepEqual(await after(30 * 60_000), [FEED], 'the first failure')
+  // After one failure the wait is still half an hour; after that it doubles.
+  const waits: number[] = []
+  for (let n = 0; n < 9; n++) {
+    let waited = 0
+    while ((await after(15 * 60_000)).length === 0) waited += 15 * 60_000
+    waits.push((waited + 15 * 60_000) / HOUR)
+  }
+  assert.deepEqual(waits, [0.5, 1, 2, 4, 8, 16, 24, 24, 24])
+  assert.equal(feeds.listFeeds()[0]!.error, 'the site answered with error 500')
+
+  down = false
+  assert.deepEqual(await after(24 * HOUR), [FEED])
+  assert.equal(feeds.listFeeds()[0]!.error, null)
+  assert.deepEqual(await after(29 * 60_000), [])
+  assert.deepEqual(await after(60_000), [FEED], 'back to every half hour')
+})
+
+test('a site that says how long to stay away is obeyed, even when checking by hand; one that says "gone" is not asked again', async (t) => {
+  let answer: () => Response = () => new Response(rss([{ id: 'a', link: null }]))
+  const FEED = 'https://kernel.example/feed.xml'
+  const { feeds, after, clock, asked } = paced(t, { [FEED]: () => answer() })
+  await feeds.addFeed(FEED)
+  await feeds.idle()
+
+  answer = () => new Response('slow down', { status: 429, headers: { 'retry-after': '7200' } })
+  assert.deepEqual(await after(30 * 60_000), [FEED])
+  assert.equal(feeds.listFeeds()[0]!.error, 'the site asked for fewer visits; it will be tried again later')
+  assert.deepEqual(await after(90 * 60_000), [], 'not before the two hours it asked for')
+  asked.length = 0
+  assert.deepEqual(await feeds.refreshAllAndWait(), { checked: 0, added: 0, failed: 0, pending: 0, skipped: 1 }, 'nor when someone presses refresh')
+  assert.deepEqual(asked, [])
+  assert.deepEqual(await after(31 * 60_000), [FEED], 'after the two hours')
+
+  // "Retry-After" may also be a date. A plain failure, with no such request, may be cut short by hand.
+  answer = () => new Response('busy', { status: 503, headers: { 'retry-after': new Date(clock.now + 3 * HOUR).toUTCString() } })
+  assert.deepEqual(await after(3 * HOUR), [FEED])
+  assert.deepEqual(await after(2 * HOUR), [])
+  assert.deepEqual(await after(61 * 60_000), [FEED])
+  answer = () => new Response('oops', { status: 500 })
+  await after(24 * HOUR)
+  clock.now += 6 * 60_000
+  assert.equal(feeds.refreshAll(), 1, 'a feed that merely failed can be tried again by hand')
+  await feeds.idle()
+
+  answer = () => new Response('gone', { status: 410 })
+  assert.deepEqual(await after(24 * HOUR), [FEED])
+  assert.match(feeds.listFeeds()[0]!.error ?? '', /gone for good/)
+  assert.deepEqual(await after(30 * 24 * HOUR), [], 'never asked again')
+  assert.equal(feeds.refreshAll(), 0)
+})
+
+test('a feed may ask for longer between visits, and is believed up to four hours', async (t) => {
+  const feed = (extra: string) => rss([{ id: 'a', link: null }]).replace('<channel>', `<channel>${extra}`)
+  const { feeds, after } = paced(t, {
+    'https://ttl.example/feed.xml': () => new Response(feed('<ttl>120</ttl>')),
+    'https://hourly.example/feed.xml': () => new Response(feed('<sy:updatePeriod>hourly</sy:updatePeriod><sy:updateFrequency>1</sy:updateFrequency>')),
+    'https://daily.example/feed.xml': () => new Response(feed('<ttl>1440</ttl>')),
+    'https://cached.example/feed.xml': () => new Response(feed(''), { headers: { 'cache-control': 'public, max-age=5400' } }),
+    'https://eager.example/feed.xml': () => new Response(feed('<ttl>5</ttl>')),
+  })
+  for (const host of ['ttl', 'hourly', 'daily', 'cached', 'eager']) await feeds.addFeed(`https://${host}.example/feed.xml`)
+  await feeds.idle()
+  // The first scheduled visit is half an hour after subscribing; what the feed asked for is known from then on.
+  assert.equal((await after(30 * 60_000)).length, 5)
+  const seen: Record<string, number[]> = {}
+  for (let minute = 15; minute <= 8 * 60; minute += 15) {
+    for (const url of await after(15 * 60_000)) (seen[new URL(url).hostname.split('.')[0]!] ??= []).push(minute / 60)
+  }
+  assert.deepEqual(seen.eager!.slice(0, 3), [0.5, 1, 1.5], 'a feed cannot ask to be read more often than every half hour')
+  assert.deepEqual(seen.hourly!.slice(0, 3), [1, 2, 3])
+  assert.deepEqual(seen.cached!.slice(0, 3), [1.5, 3, 4.5])
+  assert.deepEqual(seen.ttl!.slice(0, 3), [2, 4, 6])
+  assert.deepEqual(seen.daily, [4, 8], 'a day is too long to wait for news: four hours at most')
+})
+
+test('a feed that has moved for good is asked for at its new address from then on', async (t) => {
+  const OLD = 'https://old.example/feed.xml'
+  const NEW = 'https://new.example/feed.xml'
+  const TEMP = 'https://mirror.example/feed.xml'
+  let moved: 0 | 301 | 302 = 0
+  const { feeds, after } = paced(t, {
+    [OLD]: () => (moved === 0 ? new Response(rss([{ id: 'a', link: null }])) : new Response(null, { status: moved, headers: { location: moved === 301 ? NEW : TEMP } })),
+    [NEW]: () => new Response(rss([{ id: 'a', link: null }])),
+    [TEMP]: () => new Response(rss([{ id: 'a', link: null }])),
+  })
+  await feeds.addFeed(OLD)
+  await feeds.idle()
+  moved = 302
+  assert.deepEqual(await after(30 * 60_000), [OLD, TEMP])
+  assert.equal(feeds.listFeeds()[0]!.url, OLD, 'a passing redirect changes nothing')
+  moved = 301
+  assert.deepEqual(await after(30 * 60_000), [OLD, NEW])
+  assert.equal(feeds.listFeeds()[0]!.url, NEW)
+  assert.deepEqual(await after(30 * 60_000), [NEW], 'one request, not two')
+  assert.equal(feeds.page(0).articles.length, 1, 'the same articles are not taken for new ones')
+})
+
+test('requests to one site go one at a time with a pause between, while other sites are not kept waiting', async (t) => {
+  const times: Record<string, number[]> = {}
+  let open = 0
+  let mostOpen = 0
+  const page = (body: () => Response) => async () => {
+    mostOpen = Math.max(mostOpen, ++open)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    open--
+    return body()
+  }
+  const noted = (host: string, body: () => Response) => () => {
+    ;(times[host] ??= []).push(performance.now())
+    return body()
+  }
+  const items = ['a', 'b', 'c'].map((id) => ({ id, extra: `<media:thumbnail url="https://kernel.example/${id}.jpg"/>` }))
+  const picture = jpeg(await photo())
+  const { net } = fakeNet({
+    'https://kernel.example/feed.xml': noted('kernel', () => new Response(rss(items))),
+    'https://kernel.example/a.jpg': page(noted('kernel', picture)),
+    'https://kernel.example/b.jpg': page(noted('kernel', picture)),
+    'https://kernel.example/c.jpg': page(noted('kernel', picture)),
+    'https://other.example/feed.xml': noted('other', () => new Response(rss([{ id: 'x', link: null }], 'Other'))),
+  })
+  const { feeds } = testServer(t, { net, now: () => T0, hostGapMs: 40 })
+  await feeds.addFeed('https://kernel.example/feed.xml')
+  await feeds.addFeed('https://other.example/feed.xml')
+  await feeds.idle()
+  assert.equal(mostOpen, 1, 'never two requests to the same site at once')
+  const gaps = times.kernel!.slice(1).map((at, index) => at - times.kernel![index]!)
+  assert.equal(gaps.length, 3)
+  assert.ok(times.other![0]! < times.kernel![3]!, 'another site does not wait its turn behind this one')
+  // Timers may fire a millisecond early.
+  assert.ok(gaps.slice(1).every((gap) => gap >= 38), `a pause between each: ${gaps.map(Math.round).join(', ')}`)
+  assert.equal(feeds.page(0).articles.filter((article) => article.thumb).length, 3)
+})
+
+test('a picture whose site did not answer is asked for again later; the page is read only as far as its head', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let cdnUp = false
+  let pageBytes = 0
+  const head = '<html><head><meta property="og:image" content="https://cdn.example/og.jpg"></HEAD>'
+  const { net, asked } = fakeNet({
+    'https://kernel.example/feed.xml': xml(rss([{ id: 'og' }])),
+    'https://kernel.example/posts/og': () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            // The head comes first, then a body that never ends.
+            const piece = new TextEncoder().encode(pageBytes === 0 ? head : '<p>and on and on</p>'.repeat(500))
+            pageBytes += piece.byteLength
+            controller.enqueue(piece)
+          },
+        }),
+      ),
+    'https://cdn.example/og.jpg': async () => (cdnUp ? jpeg(await photo())() : new Response('busy', { status: 503 })),
+  })
+  const { feeds } = testServer(t, { net, now: () => T0 })
+  await feeds.addFeed('https://kernel.example/feed.xml')
+  await feeds.idle()
+  assert.ok(pageBytes < 100_000, `the page was left once its head had gone by (${pageBytes} bytes read)`)
+  assert.equal(feeds.page(0).articles[0]!.thumb, false)
+  assert.equal(asked.filter((url) => url.endsWith('og.jpg')).length, 1)
+
+  cdnUp = true
+  t.mock.timers.tick(20 * 60_000)
+  await feeds.idle()
+  assert.equal(feeds.page(0).articles[0]!.thumb, true, 'the second try brought it')
 })
