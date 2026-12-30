@@ -77,6 +77,18 @@ test('subscribing by feed address stores its articles, cleaned, with thumbnails 
   assert.deepEqual([meta.width, meta.height], [192, 192])
   assert.ok(existsSync(join(dir, 'thumbs', String(a!.id))))
 
+  // The card layout's wide picture is made alongside.
+  const card = (await feeds.card(a!.id))!
+  assert.equal(card.type, 'image/webp')
+  const cardMeta = await sharp(card.data).metadata()
+  assert.deepEqual([cardMeta.width, cardMeta.height], [640, 400])
+  // An article from before cards existed gets its card the first time it is asked for.
+  rmSync(join(dir, 'cards', String(a!.id)))
+  const [first, second] = await Promise.all([feeds.card(a!.id), feeds.card(a!.id)])
+  assert.equal(first, second, 'two requests at once share one download')
+  assert.ok(existsSync(join(dir, 'cards', String(a!.id))))
+  assert.equal(await feeds.card(999), null, 'an unknown article has no card')
+
   const again = await feeds.addFeed('https://kernel.example/feed.xml')
   assert.equal(again.added, false)
   assert.equal(again.feed.id, feed.id)
@@ -369,6 +381,8 @@ test('feeds can be renamed and removed over the API, and removal takes articles,
   const articleId = feeds.page(0).articles[0]!.id
   applyOps(db, [{ collection: 'articleState', id: String(articleId), ts: stamp(T0), fields: { read: true } }])
   assert.equal((await app.request(`/api/thumb/${articleId}`)).status, 200)
+  const card = await app.request(`/api/card/${articleId}`)
+  assert.deepEqual([card.status, card.headers.get('content-type')], [200, 'image/webp'])
 
   assert.equal((await json('PATCH', `/api/feeds/${added.feed.id}`, { title: '  My name  ' })).status, 200)
   assert.equal(feeds.listFeeds()[0]!.title, 'My name')
@@ -382,6 +396,9 @@ test('feeds can be renamed and removed over the API, and removal takes articles,
   assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM records WHERE collection = 'articleState'`).get()!.n, 0)
   assert.equal(existsSync(join(dir, 'thumbs', String(articleId))), false)
   assert.equal((await app.request(`/api/thumb/${articleId}`)).status, 404)
+  assert.equal(existsSync(join(dir, 'cards', String(articleId))), false)
+  const noCard = await app.request(`/api/card/${articleId}`)
+  assert.deepEqual([noCard.status, noCard.headers.get('cache-control')], [404, 'no-store'])
 })
 
 test('OPML import subscribes to what is new and fetches in the background; export lists every feed', async (t) => {

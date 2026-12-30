@@ -233,6 +233,14 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     return picture(id === null ? null : feeds.thumb(id), c)
   })
 
+  app.get('/api/card/:id', async (c) => {
+    const id = idParam(c)
+    const card = id === null ? null : await feeds.card(id)
+    // "No card" can change (the picture's site may answer next time), so that answer is not kept.
+    if (!card) noStore(c)
+    return picture(card, c)
+  })
+
   app.get('/api/img/:signature/:address', async (c) => picture(await feeds.proxyImage(c.req.param('signature'), c.req.param('address')), c))
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))

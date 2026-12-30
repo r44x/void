@@ -1,6 +1,6 @@
 /**
  * How VOID looks, as chosen in Settings: light or dark, the accent colour, the font, the size
- * of the text and how tightly lines are packed. This file only knows the choices and how to put them on a page;
+ * of the text, how tightly lines are packed, and whether articles are listed as lines or as cards. This file only knows the choices and how to put them on a page;
  * where they are kept is src/appearanceStore.ts.
  */
 
@@ -45,9 +45,13 @@ export type TextSize = (typeof TEXT_SIZES)[number]
 export const DENSITIES = ['compact', 'normal', 'roomy'] as const
 export type Density = (typeof DENSITIES)[number]
 
-export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density }
+/** How the articles of the feeds screen are laid out: one line each, or a grid of large pictures. */
+export const FEED_LAYOUTS = ['list', 'cards'] as const
+export type FeedLayout = (typeof FEED_LAYOUTS)[number]
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal' }
+export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density; feedLayout: FeedLayout }
+
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal', feedLayout: 'list' }
 
 const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback: T): T =>
   choices.includes(value as T) ? (value as T) : fallback
@@ -63,6 +67,7 @@ export function toAppearance(stored: Partial<Record<keyof Appearance, unknown>>)
     font: oneOf(FONTS.map((font) => font.id), stored.font, DEFAULT_APPEARANCE.font),
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_APPEARANCE.textSize),
     density: oneOf(DENSITIES, stored.density, DEFAULT_APPEARANCE.density),
+    feedLayout: oneOf(FEED_LAYOUTS, stored.feedLayout, DEFAULT_APPEARANCE.feedLayout),
   }
 }
 

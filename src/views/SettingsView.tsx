@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
-import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
+import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FEED_LAYOUTS, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
 import { Steady } from './parts.tsx'
 import { StatusSections } from './StatusSections.tsx'
@@ -75,6 +75,20 @@ export function SettingsView({ toStatus = false }: { toStatus?: boolean }) {
           ))}
         </ul>
         <p className="dim hint">Articles keep their own reading font. Their text grows with the size chosen below.</p>
+      </section>
+
+      <section>
+        <h2>Layout</h2>
+        <dl>
+          <Row label="articles">
+            {FEED_LAYOUTS.map((feedLayout) => (
+              <Choice key={feedLayout} chosen={appearance.feedLayout === feedLayout} onChoose={() => changeAppearance({ feedLayout })}>
+                {feedLayout}
+              </Choice>
+            ))}
+          </Row>
+        </dl>
+        <p className="dim hint">Cards show each article in Feeds with a large picture and the start of its text.</p>
       </section>
 
       <section>

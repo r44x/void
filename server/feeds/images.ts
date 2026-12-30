@@ -38,6 +38,8 @@ export function sniffImageType(bytes: Uint8Array): string | null {
 }
 
 const THUMB_SIZE = 192
+const CARD_WIDTH = 640
+const CARD_HEIGHT = 400
 const PICTURE_WIDTH = 1400
 const PASS_THROUGH_THUMB = 200_000
 
@@ -56,6 +58,27 @@ export async function makeThumb(bytes: Uint8Array): Promise<Picture | null> {
       .rotate()
       .resize(THUMB_SIZE, THUMB_SIZE, { fit: 'cover', position: sharp.strategy.attention })
       .webp({ quality: 72 })
+      .toBuffer()
+    return { data, type: 'image/webp' }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A wide picture for the card layout. A source smaller than a card is kept at its own size
+ * rather than blown up. Null when the file cannot be made into one, or sharp is missing:
+ * the card then shows the small square picture instead.
+ */
+export async function makeCard(bytes: Uint8Array): Promise<Picture | null> {
+  if (!sniffImageType(bytes)) return null
+  const sharp = await loadSharp()
+  if (!sharp) return null
+  try {
+    const data = await sharp(bytes, { failOn: 'none', limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize(CARD_WIDTH, CARD_HEIGHT, { fit: 'cover', position: sharp.strategy.attention, withoutEnlargement: true })
+      .webp({ quality: 74 })
       .toBuffer()
     return { data, type: 'image/webp' }
   } catch {

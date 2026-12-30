@@ -5,7 +5,7 @@ import type { FeedCheck } from '../../shared/protocol.ts'
 import { getMeta, setMeta, type Db } from '../db.ts'
 import { decodeText, FetchError, get, realNet, type Net } from '../net.ts'
 import { cleanArticle, findFeedLinks, findPageImage } from './html.ts'
-import { makeThumb, shrinkPicture, type Picture } from './images.ts'
+import { makeCard, makeThumb, shrinkPicture, type Picture } from './images.ts'
 import { buildOpml, parseOpml } from './opml.ts'
 import { parseFeed, type ParsedFeed } from './parse.ts'
 import { isSteamPlaceholderTitle, steamCreatorFeed } from './steam.ts'
@@ -29,6 +29,7 @@ import {
   renameFeed,
   setFeedLan,
   setThumb,
+  thumbSource,
   THUMB_NONE,
   THUMB_READY,
   thumbType,
@@ -74,6 +75,7 @@ export type FeedServiceOptions = {
 const MINUTE = 60_000
 const POLL_EVERY = 30 * MINUTE
 const PURGE_EVERY = 6 * 60 * MINUTE
+const CARD_RETRY_AFTER = 6 * 60 * MINUTE
 const FEED_BYTES = 8_000_000
 const PAGE_BYTES = 1_500_000
 const IMAGE_BYTES = 15_000_000
@@ -143,6 +145,8 @@ export function createFeedService(options: FeedServiceOptions) {
   const log = options.log ?? (() => {})
   const thumbDir = join(dataDir, 'thumbs')
   mkdirSync(thumbDir, { recursive: true })
+  const cardDir = join(dataDir, 'cards')
+  mkdirSync(cardDir, { recursive: true })
 
   // Picture addresses in stored articles are signed, so the image proxy only fetches what we put there.
   let secret = getMeta(db, 'imageSecret')
@@ -177,6 +181,11 @@ export function createFeedService(options: FeedServiceOptions) {
   const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
   const jobFailed = (error: unknown) => log(`Background job failed: ${reason(error)}`)
   const thumbs = createQueue(3, jobFailed)
+  // Cards asked for by someone looking at the page do not wait behind the thumbnails of a whole import.
+  const cards = createQueue(3, jobFailed)
+  const cardJobs = new Map<number, Promise<Picture | null>>()
+  /** Articles whose card could not be made, and when that was found out. */
+  const cardFailed = new Map<number, number>()
   const fetches = createQueue(4, jobFailed)
   /** Feeds with a fetch waiting or under way, and what each fetch will have brought. */
   const fetching = new Map<number, Promise<Fetched>>()
@@ -232,13 +241,18 @@ export function createFeedService(options: FeedServiceOptions) {
     const article = articleForThumb(db, id)
     if (!article) return
     let picture: Picture | null = null
+    let card: Picture | null = null
     let imageUrl = article.image_url
     try {
       if (!imageUrl && article.url) {
         const page = await download(article.url, PAGE_BYTES, 'text/html')
         imageUrl = findPageImage(decodeText(page.body, page.headers.get('content-type')), page.url)
       }
-      if (imageUrl) picture = await makeThumb((await download(imageUrl, IMAGE_BYTES, 'image/*')).body)
+      if (imageUrl) {
+        const bytes = (await download(imageUrl, IMAGE_BYTES, 'image/*')).body
+        picture = await makeThumb(bytes)
+        if (picture) card = await makeCard(bytes)
+      }
     } catch {
       // No picture is an ordinary outcome: the article is simply shown without one.
     }
@@ -250,12 +264,56 @@ export function createFeedService(options: FeedServiceOptions) {
         picture = null
       }
     }
+    if (picture && card) {
+      try {
+        writeFileSync(join(cardDir, String(id)), card.data)
+      } catch {
+        // The article keeps its thumbnail, and the card is tried again when it is asked for.
+      }
+    }
     setThumb(db, id, picture ? THUMB_READY : THUMB_NONE, picture?.type ?? null, picture ? imageUrl : null)
     announceSoon()
   }
 
   const removeThumbs = (ids: number[]) => {
-    for (const id of ids) rmSync(join(thumbDir, String(id)), { force: true })
+    for (const id of ids) {
+      rmSync(join(thumbDir, String(id)), { force: true })
+      rmSync(join(cardDir, String(id)), { force: true })
+      cardFailed.delete(id)
+    }
+  }
+
+  const storedCard = (id: number): Picture | null => {
+    try {
+      return { data: readFileSync(join(cardDir, String(id))), type: 'image/webp' }
+    } catch {
+      return null
+    }
+  }
+
+  /** Makes the card of an article from before cards existed, from the picture its thumbnail came from. */
+  function makeCardFor(id: number): Promise<Picture | null> {
+    let job = cardJobs.get(id)
+    if (!job) {
+      job = new Promise<Picture | null>((resolve) => {
+        cards.add(async () => {
+          let card: Picture | null = null
+          try {
+            const source = thumbSource(db, id)
+            if (source) card = await makeCard((await download(source, IMAGE_BYTES, 'image/*')).body)
+            if (card) writeFileSync(join(cardDir, String(id)), card.data)
+          } catch {
+            // The picture has gone from its site, or the disk is full: the thumbnail stands in.
+            card = null
+          }
+          if (!card) cardFailed.set(id, now())
+          cardJobs.delete(id)
+          resolve(card)
+        })
+      })
+      cardJobs.set(id, job)
+    }
+    return job
   }
 
   // --- fetching -------------------------------------------------------------------
@@ -482,6 +540,15 @@ export function createFeedService(options: FeedServiceOptions) {
       }
     },
 
+    /** The wide picture for an article's card, or null when it has none: the thumbnail then serves. */
+    async card(id: number): Promise<Picture | null> {
+      const stored = storedCard(id)
+      if (stored) return stored
+      const failedAt = cardFailed.get(id)
+      if (failedAt !== undefined && now() - failedAt < CARD_RETRY_AFTER) return null
+      return makeCardFor(id)
+    },
+
     /** Fetches a picture from an article body, but only for addresses this server signed. */
     async proxyImage(signature: string, encoded: string): Promise<Picture | null> {
       const url = Buffer.from(encoded, 'base64url').toString()
@@ -531,6 +598,7 @@ export function createFeedService(options: FeedServiceOptions) {
       // A fetch queues its thumbnails before it finishes, so this order sees all of them.
       await fetches.idle()
       await thumbs.idle()
+      await cards.idle()
       announceNow()
     },
   }

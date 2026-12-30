@@ -1222,6 +1222,95 @@ button.refresh[aria-busy='true'] {
   opacity: 0.5;
 }
 
+/* ---- feeds: the card layout ---- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px 0;
+  /* A card keeps a margin inside itself, which the selection fills. Reaching out by as much lines the pictures up with the bar above. */
+  margin: 12px -12px 0;
+  padding-bottom: 24px;
+}
+
+.a-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px;
+}
+
+.a-card:focus-visible {
+  outline-offset: -2px;
+}
+
+.card-pic {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  margin-bottom: 12px;
+  object-fit: cover;
+  background: var(--raised);
+}
+
+.card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+/* How the article starts. */
+.card-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin-top: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: var(--small-line);
+}
+
+/* With no picture the text has the room: a rule where the picture would start, and more of the article. */
+.a-card.plain .card-title {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.a-card.plain .card-excerpt {
+  -webkit-line-clamp: 10;
+}
+
+/* Not read yet: the same dot as in the list, before where the article is from. */
+.a-card:not(.read) .row-meta::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
+.all-unread .a-card .row-meta::before {
+  display: none;
+}
+
+.a-card.read .card-title {
+  color: var(--dim);
+}
+
+.a-card.read .card-pic {
+  opacity: 0.5;
+}
+
+.a-card[aria-current='true'] {
+  background: var(--raised);
+}
+
 /* ---- feeds: the reader ---- */
 
 .reader-inner {
@@ -1473,6 +1562,11 @@ button.refresh[aria-busy='true'] {
     grid-template-columns: minmax(380px, 5fr) 7fr;
     gap: 0 48px;
     height: calc(100dvh - 72px);
+  }
+
+  /* Cards have the whole width until an article is opened. */
+  .feeds.as-cards:not(.reading) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stream,

@@ -27,6 +27,16 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denyl
 // (feeds/thumbs.ts), so every article kept for offline reading has its picture.
 registerRoute(({ url }) => url.pathname.startsWith('/api/thumb/'), new CacheFirst({ cacheName: 'void-thumbs' }))
 
+// The wide pictures of the card layout are kept once seen, up to a limit. Offline, a card that
+// was never seen falls back to its thumbnail.
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/card/'),
+  new CacheFirst({
+    cacheName: 'void-cards',
+    plugins: [new ExpirationPlugin({ maxEntries: 500, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true })],
+  }),
+)
+
 // Pictures inside articles are kept once seen, up to a limit.
 registerRoute(
   ({ url }) => url.pathname.startsWith('/api/img/'),

@@ -47,6 +47,7 @@ The server fetches every feed each half hour and keeps the articles. The "refres
 - Read and saved marks are synced records like todos, so they work offline.
 - Article HTML is cleaned on the server and its pictures are fetched through the server, so reading an article never contacts the site it came from.
 - A picture for the list comes from the feed, or else from the article's own page. Articles without one are shown as text.
+- Articles are shown as a list or, if Settings says so, as cards: a grid of large pictures, each with the title, the source and the start of the text. On a large screen the cards take the whole width until one is opened, then stand in fewer columns beside the reader. A card's picture (`/api/card/<id>`, 640 by 400 at most) is made with the thumbnail; for an article from before cards existed it is made the first time it is asked for. A device keeps the last 500 it has shown, and where there is none (the picture has gone from its site, or the device is offline and never saw it) the card shows the thumbnail.
 - Read articles are deleted 30 days after they were read and unread ones after 90 days. Saved articles are kept, and an article that is un-saved is kept for another 30 days in case that was a slip.
 - A feed address you type may be on the home network. Nothing else the server fetches may be: not a picture, not an article page, not a feed that a public page points to or redirects to.
 - VOID has no login, so the server refuses any change that a browser says comes from another website.
@@ -63,7 +64,7 @@ The icons are [Solar](https://www.figma.com/community/file/1166831539721848736) 
 
 ## Settings
 
-The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities. The choices and what each one means are in `src/appearance.ts`; they are kept as five records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
+The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities, and whether articles are a list or cards. The choices and what each one means are in `src/appearance.ts`; they are kept as six records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`, `feedLayout`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
 
 The browser tab's icon is redrawn in the chosen accent (`faviconFor` in `src/appearance.ts`). The icon of the installed app is a file fixed at install time and stays amber.
 

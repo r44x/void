@@ -220,6 +220,12 @@ export function setThumb(db: Db, id: number, thumb: number, type: string | null,
   })
 }
 
+/** Where the picture of an article came from, once its thumbnail is made. */
+export function thumbSource(db: Db, id: number): string | null {
+  const row = db.prepare('SELECT image_url FROM articles WHERE id = ? AND purged = 0 AND thumb = ?').get(id, THUMB_READY) as { image_url: string | null } | undefined
+  return row?.image_url ?? null
+}
+
 export function thumbType(db: Db, id: number): string | null {
   const row = db.prepare('SELECT thumb_type FROM articles WHERE id = ? AND thumb = ?').get(id, THUMB_READY) as { thumb_type: string | null } | undefined
   return row?.thumb_type ?? null

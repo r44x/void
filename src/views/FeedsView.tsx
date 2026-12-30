@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FeedInfo } from '../../shared/protocol.ts'
+import { useAppearance } from '../appearanceStore.ts'
 import type { Mark } from '../feeds/articleSync.ts'
 import { checkSummary } from '../feeds/check.ts'
 import { setRead, setSaved, useMarks } from '../feeds/marks.ts'
 import { checkFeedsNow, loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.ts'
-import { thumbUrl } from '../feeds/thumbs.ts'
+import { cardUrl, thumbUrl } from '../feeds/thumbs.ts'
 import { formatAge, formatDayTime } from '../format.ts'
 import { useMediaQuery, useNow, useStoredChoice } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
@@ -73,6 +74,8 @@ function Stream({ saved }: { saved: boolean }) {
   const status = useFeedsStatus()
   const now = useNow()
   const wide = useMediaQuery('(min-width: 1024px)')
+  const cards = useAppearance().feedLayout === 'cards'
+  const Item = cards ? Card : Row
   const [shown, setShown] = useStoredChoice('void.feeds.show', SHOWN, 'unread')
   const mode: Mode = saved ? 'saved' : shown
   const [picking, setPicking] = useState(false)
@@ -152,9 +155,15 @@ function Stream({ saved }: { saved: boolean }) {
     return () => removeEventListener('scroll', note)
   }, [])
   useLayoutEffect(() => {
+    const before = wasOpen.current
     wasOpen.current = openId
     if (wide) {
       if (openId) readerRef.current?.scrollTo(0, 0)
+      // Cards fill the whole width until one is opened, then stand in fewer columns beside the reader.
+      // Either way they move, so the one just opened or closed is brought back to the middle.
+      if (cards && (before === null) !== (openId === null)) {
+        streamRef.current?.querySelector(`[data-article="${openId ?? before}"]`)?.scrollIntoView({ block: 'center' })
+      }
       return
     }
     window.scrollTo(0, openId ? 0 : listScroll.current)
@@ -171,7 +180,7 @@ function Stream({ saved }: { saved: boolean }) {
       const key = event.key.toLowerCase()
       const stepping = key === 'j' || key === 'n' || key === 'k' || key === 'p'
       // The row that was clicked would otherwise keep its focus ring while the selection moves away from it.
-      if (stepping && document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('a-row')) document.activeElement.blur()
+      if (stepping && document.activeElement instanceof HTMLElement && document.activeElement.matches('.a-row, .a-card')) document.activeElement.blur()
       if (key === 'j' || key === 'n') step(open ? next : listed[0])
       else if (key === 'k' || key === 'p') step(previous)
       else if (key === 'r') runCheck()
@@ -217,7 +226,7 @@ function Stream({ saved }: { saved: boolean }) {
   const count = mode === 'saved' ? `${listed.length} saved` : mode === 'all' ? `${listed.length} articles` : `${unreadListed.length} unread`
 
   return (
-    <div className={`feeds${openId ? ' reading' : ''}`}>
+    <div className={`feeds${cards ? ' as-cards' : ''}${openId ? ' reading' : ''}`}>
       <section className={mode === 'unread' ? 'stream all-unread' : 'stream'} ref={streamRef} aria-label="Articles">
         <div className="stream-head">
           <div className="modes" role="group" aria-label="Show">
@@ -266,9 +275,9 @@ function Stream({ saved }: { saved: boolean }) {
         {listed.length === 0 ? (
           <EmptyStream mode={mode} hasFeeds={feeds.length > 0} filtered={feedId !== null} everSynced={status.everSynced} syncing={status.syncing} onShowAll={() => choose('all')} />
         ) : (
-          <div className="rows">
+          <div className={cards ? 'cards' : 'rows'}>
             {listed.map((article) => (
-              <Row
+              <Item
                 key={article.id}
                 article={article}
                 feedTitle={feedTitles.get(article.feedId) ?? ''}
@@ -284,7 +293,7 @@ function Stream({ saved }: { saved: boolean }) {
         )}
       </section>
 
-      {openId === null && wide && listed.length > 0 && (
+      {openId === null && wide && !cards && listed.length > 0 && (
         <aside className="reader reader-idle">
           <p>Choose an article to read it here</p>
           <dl className="keys">
@@ -354,6 +363,7 @@ const Row = memo(function Row({ article, feedTitle, read, saved, selected, href,
       state={replace ? undefined : FROM_LIST}
       className={read ? 'a-row read' : 'a-row'}
       aria-current={selected ? 'true' : undefined}
+      data-article={article.id}
     >
       <span className="row-text">
         <span className="row-title">{article.title}</span>
@@ -366,6 +376,32 @@ const Row = memo(function Row({ article, feedTitle, read, saved, selected, href,
       {article.thumb && !broken && (
         <img className="thumb" src={thumbUrl(article.id)} alt="" width={64} height={64} loading="lazy" decoding="async" onError={() => setBroken(true)} />
       )}
+    </Link>
+  )
+})
+
+/** The same article as a card: its picture large, then the title, where it is from and how the text starts. */
+const Card = memo(function Card({ article, feedTitle, read, saved, selected, href, replace, age }: RowProps) {
+  // The wide picture first; if there is none (an older article whose picture has gone, or no network), the small one; then none.
+  const [failed, setFailed] = useState(0)
+  const picture = !article.thumb || failed > 1 ? null : failed === 0 ? cardUrl(article.id) : thumbUrl(article.id)
+  return (
+    <Link
+      to={href}
+      replace={replace}
+      state={replace ? undefined : FROM_LIST}
+      className={`a-card${read ? ' read' : ''}${picture ? '' : ' plain'}`}
+      aria-current={selected ? 'true' : undefined}
+      data-article={article.id}
+    >
+      {picture && <img className="card-pic" src={picture} alt="" loading="lazy" decoding="async" onError={() => setFailed(failed + 1)} />}
+      <span className="card-title">{article.title}</span>
+      <span className="row-meta">
+        {saved && <Icon name="bookmark" size={12} label="Saved" className="ok" />}
+        {feedTitle && <span className="tag src">{feedTitle}</span>}
+        {age}
+      </span>
+      {article.excerpt && <span className="card-excerpt">{article.excerpt}</span>}
     </Link>
   )
 })

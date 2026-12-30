@@ -15,6 +15,8 @@ export function setThumbDatabase(epoch: string): void {
   database = epoch.slice(0, 8)
 }
 export const thumbUrl = (id: number) => `/api/thumb/${id}?v=${database}`
+/** The wide picture of the card layout. Not every article has one: the thumbnail then stands in (see Card in FeedsView). */
+export const cardUrl = (id: number) => `/api/card/${id}?v=${database}`
 
 let running = false
 let again: ArticleMeta[] | null = null
