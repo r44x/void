@@ -1007,7 +1007,6 @@ main.view-feeds {
 }
 
 .modes button,
-.mark-all,
 .scope button {
   min-height: var(--row);
   color: var(--dim);
@@ -1019,8 +1018,14 @@ main.view-feeds {
   font-weight: 500;
 }
 
-.mark-all.ok {
-  color: var(--accent);
+/* Mark all read, under the last article. */
+.stream-foot {
+  padding: 16px 0 24px;
+}
+
+.cards + .stream-foot,
+.empty + .stream-foot {
+  padding-top: 0;
 }
 
 .scope {

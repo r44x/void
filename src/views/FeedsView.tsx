@@ -227,7 +227,8 @@ function Stream({ saved }: { saved: boolean }) {
   useEffect(() => {
     if (feedGone) navigate(streamUrl(mode, null, openId), { replace: true })
   }, [feedGone, mode, openId])
-  const count = mode === 'saved' ? `${listed.length} saved` : mode === 'all' ? `${listed.length} articles` : `${unreadListed.length} unread`
+  // Everything has no count: how many articles are held says little. What is left to read, or was saved, does.
+  const count = mode === 'saved' ? `${listed.length} saved` : mode === 'all' ? null : `${unreadListed.length} unread`
 
   return (
     <div className={`feeds${cards ? ' as-cards' : ''}${openId ? ' reading' : ''}`}>
@@ -240,15 +241,6 @@ function Stream({ saved }: { saved: boolean }) {
               </button>
             ))}
           </div>
-          {undo ? (
-            <button type="button" className="mark-all ok" onClick={undoMarkAll}>
-              undo ({undo.length} marked read)
-            </button>
-          ) : (
-            <button type="button" className="mark-all" disabled={unreadListed.length === 0} onClick={markAll}>
-              mark all read
-            </button>
-          )}
           <div className="scope">
             <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>
               <span className="dim">feed:</span> {currentFeed?.title ?? (feedId ? 'removed feed' : 'all feeds')}
@@ -267,7 +259,7 @@ function Stream({ saved }: { saved: boolean }) {
                   <span aria-live="polite">{check.busy ? 'checking…' : (check.note?.text ?? 'refresh')}</span>
                 </button>
               )}
-              <span className="count">{count}</span>
+              {count && <span className="count">{count}</span>}
             </span>
           </div>
         </div>
@@ -294,6 +286,21 @@ function Stream({ saved }: { saved: boolean }) {
               />
             ))}
           </div>
+        )}
+
+        {/* At the end of the list, where reading it ends. It stays, as the way back, after it has emptied the list. */}
+        {(undo || unreadListed.length > 0) && (
+          <p className="stream-foot">
+            {undo ? (
+              <button type="button" className="action" onClick={undoMarkAll}>
+                undo ({undo.length} marked read)
+              </button>
+            ) : (
+              <button type="button" className="action" onClick={markAll}>
+                mark all read
+              </button>
+            )}
+          </p>
         )}
       </section>
 
