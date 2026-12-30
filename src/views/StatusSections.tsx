@@ -40,10 +40,12 @@ export function StatusSections() {
         </h2>
         <dl>
           <Row label="state">
-            <span className={sync.state === 'synced' ? undefined : sync.state === 'syncing' ? 'dim' : 'warn'}>{SYNC_WORDS[sync.state]}</span>{' '}
-            <button type="button" className="action" onClick={() => void syncNow()}>
-              sync now
-            </button>
+            <span className="with-action">
+              <span className={sync.state === 'synced' ? undefined : sync.state === 'syncing' ? 'dim' : 'warn'}>{SYNC_WORDS[sync.state]}</span>
+              <button type="button" className="action" onClick={() => void syncNow()}>
+                sync now
+              </button>
+            </span>
           </Row>
           <Row label="waiting to send">
             {sync.pending === 0 ? <span className="dim">nothing</span> : <span className="warn">{sync.pending} changes, kept on this device</span>}

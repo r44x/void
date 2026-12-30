@@ -554,6 +554,19 @@ ul {
   padding: 12px 0;
 }
 
+/* What can be done about it stands clear of the line that says there is nothing. */
+.empty p + p {
+  margin-top: 12px;
+}
+
+/* A value with a button after it: the two keep apart, and the button drops below when there is no room beside. */
+.with-action {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
 .fatal {
   padding: 24px 20px;
   color: var(--warn);
@@ -1065,20 +1078,10 @@ button.refresh[aria-busy='true'] {
   opacity: 1;
 }
 
-/* A phone has no room for all three. At rest the button is its arrows alone; while it has something to say, the count gives way. */
+/* A phone has no room for all three once the button has something to say, so the count gives way. */
 @media (max-width: 479px) {
-  .scope-end:not(.telling) .refresh {
-    justify-content: flex-end;
-    min-width: 44px;
-  }
-
-  .scope-end:not(.telling) .refresh span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .scope-end {
+    gap: 12px;
   }
 
   .scope-end.telling .count {
