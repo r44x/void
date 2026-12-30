@@ -1683,12 +1683,15 @@ button.refresh[aria-busy='true'] {
     margin-top: 2px;
   }
 
+  /* No space above: the bar with the way out starts level with the list's own first line, and nothing shows over it as the text passes under. */
   .reader {
-    padding: 8px 12px 0 0;
+    padding: 0 12px 0 0;
   }
 
+  /* Beside the list the bar keeps to the text's own width: the pane has no margin for it to reach into. */
   .reader-top {
-    display: none;
+    margin: 0 0 12px;
+    padding: 0;
   }
 
   .reader-idle {

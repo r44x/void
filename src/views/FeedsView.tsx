@@ -420,16 +420,12 @@ function Stream({ saved }: { saved: boolean }) {
               mark={openMark}
               next={next}
               nextHref={next ? streamUrl(mode, feedId, next.id) : undefined}
+              beside={wide}
               onClose={close}
             />
           ) : (
             <div className="reader-inner">
-              <div className="reader-top">
-                <button type="button" onClick={close}>
-                  <Icon name="arrow-left" />
-                  back
-                </button>
-              </div>
+              <ReaderTop beside={wide} onClose={close} />
               <p className="dim empty">This article is not on this device any more</p>
             </div>
           )}
@@ -625,8 +621,34 @@ function EmptyStream(props: { mode: Mode; hasFeeds: boolean; filtered: boolean; 
   )
 }
 
-function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | undefined; next: ArticleMeta | undefined; nextHref: string | undefined; onClose: () => void }) {
-  const { article, feedTitle, mark, next, nextHref, onClose } = props
+/**
+ * The way out of an open article, which stays at the top while the text scrolls. On a phone the article
+ * has taken the place of the list, so it goes back; on a large screen it stands beside the list, so it closes.
+ */
+function ReaderTop({ beside, onClose }: { beside: boolean; onClose: () => void }) {
+  return (
+    <div className="reader-top">
+      <button type="button" onClick={onClose} title={beside ? 'Close (esc)' : undefined}>
+        <Icon name={beside ? 'close' : 'arrow-left'} />
+        {beside ? 'close' : 'back'}
+      </button>
+    </div>
+  )
+}
+
+type ReaderProps = {
+  article: ArticleMeta
+  feedTitle: string
+  mark: Mark | undefined
+  next: ArticleMeta | undefined
+  nextHref: string | undefined
+  /** Whether the article stands beside the list (a large screen) or in its place. */
+  beside: boolean
+  onClose: () => void
+}
+
+function Reader(props: ReaderProps) {
+  const { article, feedTitle, mark, next, nextHref, beside, onClose } = props
   const [body, setBody] = useState<{ id: number; html: string | null } | null>(null)
   useEffect(() => {
     let current = true
@@ -654,12 +676,7 @@ function Reader(props: { article: ArticleMeta; feedTitle: string; mark: Mark | u
 
   return (
     <div className="reader-inner" ref={inner}>
-      <div className="reader-top">
-        <button type="button" onClick={onClose}>
-          <Icon name="arrow-left" />
-          back
-        </button>
-      </div>
+      <ReaderTop beside={beside} onClose={onClose} />
       <p className="dim">
         {feedTitle} · {formatDayTime(article.publishedAt)}
         {article.author && ` · ${article.author}`}

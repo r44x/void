@@ -27,6 +27,7 @@ import type { ReactNode } from 'react'
  *   bookmark: bookmark
  *   external-link: square-arrow-right-up
  *   arrow-left: arrow-left
+ *   close: close-circle
  *   refresh: refresh
  *   read: letter-opened
  *   unread: letter-unread
@@ -170,6 +171,12 @@ const DRAWINGS = {
     <>
       <path fill="currentColor" fillRule="evenodd" d="M20.75 12C20.75 11.59 20.41 11.25 20 11.25H10.75V12.75H20C20.41 12.75 20.75 12.41 20.75 12Z" clipRule="evenodd" opacity=".5" />
       <path fill="currentColor" d="M10.75 18C10.75 18.3 10.57 18.58 10.29 18.69C10.01 18.81 9.68 18.74 9.47 18.53L3.47 12.53C3.33 12.39 3.25 12.2 3.25 12C3.25 11.8 3.33 11.61 3.47 11.47L9.47 5.47C9.68 5.26 10.01 5.19 10.29 5.31C10.57 5.42 10.75 5.7 10.75 6V18Z" />
+    </>
+  ),
+  close: (
+    <>
+      <path fill="currentColor" d="M22 12C22 17.52 17.52 22 12 22C6.48 22 2 17.52 2 12C2 6.48 6.48 2 12 2C17.52 2 22 6.48 22 12Z" opacity=".5" />
+      <path fill="currentColor" d="M8.97 8.97C9.26 8.68 9.74 8.68 10.03 8.97L12 10.94L13.97 8.97C14.26 8.68 14.74 8.68 15.03 8.97C15.32 9.26 15.32 9.74 15.03 10.03L13.06 12L15.03 13.97C15.32 14.26 15.32 14.74 15.03 15.03C14.74 15.32 14.26 15.32 13.97 15.03L12 13.06L10.03 15.03C9.74 15.32 9.26 15.32 8.97 15.03C8.68 14.74 8.68 14.26 8.97 13.97L10.94 12L8.97 10.03C8.68 9.74 8.68 9.26 8.97 8.97Z" />
     </>
   ),
   refresh: (
