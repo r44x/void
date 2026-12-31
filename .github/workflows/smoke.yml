@@ -51,6 +51,15 @@ jobs:
       - name: Load the page
         run: curl -fsS localhost:8080/ | grep -qi '<!doctype html'
 
+      # Docker runs the image's health check only once a minute, so the same command is run here by hand.
+      - name: Run the image's own health check
+        run: |
+          check=$(docker inspect --format '{{join .Config.Healthcheck.Test " "}}' void)
+          echo "Health check: $check"
+          [ -n "$check" ]
+          docker exec void sh -c "${check#CMD-SHELL }"
+          echo "The health check passes"
+
       - name: Add a feed and wait for a thumbnail
         run: |
           curl -fsS -H 'Content-Type: application/json' \
