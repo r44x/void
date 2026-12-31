@@ -271,7 +271,7 @@ type PanelProps = {
 
 /**
  * A list with its tasks. Alone on a phone's screen, everything that can be done to the list is spelled out
- * under it. As a column of the board those actions stay folded behind "more", so several lists read side by side.
+ * under it. As a column of the board those actions stay folded behind "edit", so several lists read side by side.
  */
 function ListPanel(props: PanelProps) {
   const { list, todos, isMain, index, listCount, adding, column } = props
@@ -324,8 +324,8 @@ function ListPanel(props: PanelProps) {
         {isMain && <span className="tag ok">on home</span>}
         {column && !renaming && (
           <span className="column-tools">
-            <button type="button" className="fold" aria-expanded={unfolded} title="Rename, reorder, delete and more" onClick={() => setUnfolded(!unfolded)}>
-              <Steady>{unfolded ? 'less' : 'more'}</Steady>
+            <button type="button" className="fold" aria-expanded={unfolded} title={unfolded ? 'Fold the list\'s actions away' : 'Rename, move or delete this list'} onClick={() => setUnfolded(!unfolded)}>
+              <Steady>{unfolded ? 'done' : 'edit'}</Steady>
             </button>
             {column.grip}
           </span>
