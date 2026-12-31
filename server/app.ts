@@ -340,7 +340,8 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
     const body = await readJson(c)
     if (typeof body?.url !== 'string') return c.json({ error: 'bad_request' }, 400)
     try {
-      return c.json(await vision.fetchLink(body.url))
+      // Only an address the user typed themself may be on the home network.
+      return c.json(await vision.fetchLink(body.url, body.typed === true))
     } catch (error) {
       return visionProblem(c, error)
     }

@@ -1,7 +1,7 @@
 import { memo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Icon } from '../icons.tsx'
 import { fileUrl, saveUrl, siteOf, sizeWords, smallUrl, timeWords, type Item } from './item.ts'
-import { playVideo, seekTrack, stopPlaying, toggleTrack, type Playing } from './player.ts'
+import { playVideo, seekTrack, stopPlaying, toggleTrack, usePlaying } from './player.ts'
 
 /**
  * How each kind of thing looks on the wall. A card has no caption and no buttons of its own beyond
@@ -49,7 +49,10 @@ function Picture({ id, w, h, tallest = TALLEST, original }: { id: string; w: num
   )
 }
 
-function Video({ item, playing, onOpen }: { item: Item; playing: boolean; onOpen: () => void }) {
+function Video({ item }: { item: Item }) {
+  const now = usePlaying()
+  const playing = now?.kind === 'video' && now.id === item.id
+  const onOpen = () => playVideo(item.id)
   const [failed, setFailed] = useState(false)
   const ratio = item.w > 0 && item.h > 0 ? Math.max(item.w / item.h, 0.5) : 16 / 9
   if (playing && !failed) {
@@ -100,7 +103,8 @@ function Video({ item, playing, onOpen }: { item: Item; playing: boolean; onOpen
   )
 }
 
-function Track({ item, playing }: { item: Item; playing: Playing }) {
+function Track({ item }: { item: Item }) {
+  const playing = usePlaying()
   const mine = playing?.kind === 'audio' && playing.id === item.id ? playing : null
   const length = mine && mine.length > 0 ? mine.length : item.secs
   const time = mine ? mine.time : 0
@@ -182,12 +186,11 @@ function Link({ item }: { item: Item }) {
 
 type CardProps = {
   item: Item
-  /** What is playing, when it is this item; null otherwise. */
-  playing: Playing
   onOpen: (item: Item) => void
 }
 
-export const Card = memo(function Card({ item, playing, onOpen }: CardProps) {
+/** Drawn again only when its item changes; a track and a video also follow what is playing, by themselves. */
+export const Card = memo(function Card({ item, onOpen }: CardProps) {
   switch (item.kind) {
     case 'note':
       return (
@@ -216,9 +219,9 @@ export const Card = memo(function Card({ item, playing, onOpen }: CardProps) {
         </button>
       )
     case 'video':
-      return <Video item={item} playing={playing?.kind === 'video' && playing.id === item.id} onOpen={() => playVideo(item.id)} />
+      return <Video item={item} />
     case 'audio':
-      return <Track item={item} playing={playing} />
+      return <Track item={item} />
     case 'link':
       return <Link item={item} />
     case 'file':

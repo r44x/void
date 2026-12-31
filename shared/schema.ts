@@ -23,7 +23,8 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
    * - a kept file has `file` (its id on the server), `name`, `type`, `size`, for a track `title`,
    *   `by` (the artist) and `secs`, and `url` when it was fetched from a link
    * `small` is the id of the small picture shown on the card (see /api/vision/small), `w` and `h` the size
-   * of the picture or video. `tags` holds the tags, one per line.
+   * of the picture or video. `tags` holds the tags, one per line. `via` is "share" for what another app
+   * handed to VOID rather than the user typing it: the server does not follow such a link into the home network.
    */
   vision: {
     kind: 'string',
@@ -43,6 +44,7 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
     h: 'number',
     secs: 'number',
     fetched: 'string',
+    via: 'string',
     addedAt: 'number',
   },
 }

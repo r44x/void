@@ -27,16 +27,16 @@ function addFirst(fields: Record<string, string | number>): string {
   return id
 }
 
-export function addNote(text: string): string {
-  return addFirst({ kind: 'note', text: text.slice(0, MAX_NOTE) })
+export function addNote(text: string, shared = false): string {
+  return addFirst({ kind: 'note', text: text.slice(0, MAX_NOTE), ...(shared ? { via: 'share' } : {}) })
 }
 
 /** The links added in this visit. This device is the one to have them read; the others hold back a while (see links.ts). */
 export const linksAddedHere = new Set<string>()
 
 /** The link shows as its bare address until the server has read it (see links.ts). */
-export function addLink(url: string): string {
-  const id = addFirst({ kind: 'link', url })
+export function addLink(url: string, shared = false): string {
+  const id = addFirst({ kind: 'link', url, ...(shared ? { via: 'share' } : {}) })
   linksAddedHere.add(id)
   return id
 }

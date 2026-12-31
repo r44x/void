@@ -22,7 +22,7 @@ export type Upload = {
   error: string | null
 }
 
-type Job = Upload & { file: Blob; type: string; stop: AbortController; tries: number; done?: () => void }
+type Job = Upload & { file: Blob; type: string; stop: AbortController; tries: number; gone?: () => void }
 
 const RETRY_AFTER_MS = [3_000, 10_000, 30_000]
 let jobs: Job[] = []
@@ -47,8 +47,11 @@ export function useUploads(): Upload[] {
   )
 }
 
-/** Queues files for the server. `done` is called for each once it is on the wall. */
-export function addFiles(files: (Blob & { name?: string })[], done?: () => void): void {
+/** One piece may take this long, on a slow line. After that the request is taken for dead and made again. */
+const PIECE_MS = 5 * 60_000
+
+/** Queues files for the server. `gone` is called for each once it is on the wall, or will never be: refused, or taken off the queue. */
+export function addFiles(files: (Blob & { name?: string })[], gone?: () => void): void {
   // Each file goes to the top of the wall as it arrives, so the last of them is sent first: the first then ends up first.
   for (const file of [...files].reverse()) {
     const tooLarge = file.size > MAX_VISION_FILE
@@ -63,8 +66,9 @@ export function addFiles(files: (Blob & { name?: string })[], done?: () => void)
       type: file.type,
       stop: new AbortController(),
       tries: 0,
-      done,
+      gone,
     })
+    if (tooLarge || file.size === 0) gone?.()
   }
   emit()
   void run()
@@ -76,6 +80,7 @@ export function dropUpload(id: string): void {
   if (!job) return
   job.stop.abort()
   jobs = jobs.filter((candidate) => candidate !== job)
+  job.gone?.()
   emit()
 }
 
@@ -94,7 +99,8 @@ async function words(res: Response): Promise<{ error?: string; have?: number; do
 }
 
 async function send(job: Job): Promise<VisionFile> {
-  const { signal } = job.stop
+  const stopped = job.stop.signal
+  const within = () => (typeof AbortSignal.any === 'function' ? AbortSignal.any([stopped, AbortSignal.timeout(PIECE_MS)]) : stopped)
   try {
     await job.file.slice(0, 1).arrayBuffer()
   } catch {
@@ -103,7 +109,7 @@ async function send(job: Job): Promise<VisionFile> {
   for (;;) {
     while (job.sent < job.size) {
       const piece = job.file.slice(job.sent, job.sent + UPLOAD_PIECE)
-      const res = await fetch(`/api/vision/upload/${job.id}?at=${job.sent}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: piece, signal })
+      const res = await fetch(`/api/vision/upload/${job.id}?at=${job.sent}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: piece, signal: within() })
       const answer = await words(res)
       if (res.status === 409 && answer.done) break
       // The server holds less than we thought, after a restart say: go on from what it has.
@@ -117,7 +123,7 @@ async function send(job: Job): Promise<VisionFile> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: job.name, type: job.type, size: job.size }),
-      signal,
+      signal: within(),
     })
     if (res.ok) return (await res.json()) as VisionFile
     const answer = await words(res)
@@ -147,13 +153,15 @@ async function run(): Promise<void> {
         if (!jobs.includes(job)) continue
         addFile(file)
         jobs = jobs.filter((candidate) => candidate !== job)
-        job.done?.()
+        job.gone?.()
       } catch (error) {
         if (!jobs.includes(job)) continue
         if (error instanceof Failed) job.tries++
         if (error instanceof Refused || job.tries >= MAX_TRIES) {
           job.state = 'failed'
           job.error = (error as Error).message.replace(/\.$/, '')
+          // Trying again would change nothing, so it is not kept for another visit either.
+          if (error instanceof Refused) job.gone?.()
         } else {
           // The server is out of reach. Everything waits, and is tried again after a while or when the network returns.
           job.state = 'waiting'

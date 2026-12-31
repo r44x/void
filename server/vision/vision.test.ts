@@ -52,8 +52,8 @@ function setup(t: TestContext, options: Parameters<typeof testServer>[1] = {}) {
     assert.equal(res.status, 200)
     return (await res.json()) as VisionFile
   }
-  const link = async (url: string) => {
-    const res = await app.request('/api/vision/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) })
+  const link = async (url: string, typed = true) => {
+    const res = await app.request('/api/vision/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, typed }) })
     return { status: res.status, body: (await res.json()) as VisionLink & { error?: string } }
   }
   const sync = (ops: unknown[]) =>
@@ -278,6 +278,39 @@ test("a page's picture is never fetched from the home network unless the page is
   assert.ok(!asked.includes('http://router.lan/secret.jpg'))
   const inside = await link('http://nas.lan/page')
   assert.ok(inside.body.is === 'page' && inside.body.small !== null, 'a page the user has at home may show its own picture')
+})
+
+test('a link another app handed over is not followed into the home network; one the user typed is', async (t) => {
+  const page = () => new Response('<html><head><title>Router</title></head></html>', { headers: { 'content-type': 'text/html' } })
+  const { net, asked } = fakeNet(
+    { 'http://router.lan/admin': page, 'https://public.example/hop': new Response(null, { status: 302, headers: { location: 'http://router.lan/admin' } }) },
+    { 'router.lan': '192.168.1.1' },
+  )
+  const { link } = setup(t, { net })
+  assert.equal((await link('http://router.lan/admin', false)).status, 422)
+  assert.equal((await link('https://public.example/hop', false)).status, 422, 'nor by way of a redirect')
+  assert.ok(!asked.includes('http://router.lan/admin'))
+  const typed = await link('http://router.lan/admin')
+  assert.ok(typed.body.is === 'page' && typed.body.title === 'Router')
+})
+
+test('a file behind a link is downloaded once, however often and from however many devices it is asked for', async (t) => {
+  const jpeg = await photo(320, 200)
+  let served = 0
+  const { net } = fakeNet({
+    'https://cdn.example/big.jpg': async () => {
+      served++
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return new Response(jpeg as BodyInit, { headers: { 'content-type': 'image/jpeg' } })
+    },
+  })
+  const { link, vision } = setup(t, { net })
+  const [one, two] = await Promise.all([link('https://cdn.example/big.jpg'), link('https://cdn.example/big.jpg')])
+  const again = await link('https://cdn.example/big.jpg')
+  assert.equal(served, 1)
+  assert.ok(one.body.is === 'file' && two.body.is === 'file' && again.body.is === 'file')
+  assert.deepEqual([two.body.file.id, again.body.file.id], [one.body.file.id, one.body.file.id])
+  assert.equal(vision.usage().files, 1)
 })
 
 test('deleting an item from the wall removes its file, unless another item shows it too', async (t) => {

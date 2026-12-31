@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Card } from './Cards.tsx'
 import type { Item } from './item.ts'
 import { moveItem } from './items.ts'
 import { columnsFor, layOut, slotAt, type Slot } from './layout.ts'
-import { usePlaying } from './player.ts'
 
 /**
  * The wall: every item as a card, in columns (see layout.ts), and the gestures on a card.
@@ -28,7 +27,8 @@ type Props = {
   onOpen: (item: Item) => void
 }
 
-type Drag = { id: string; from: number; to: number }
+/** The card being dragged, and the place among all the items where it would land. */
+type Drag = { id: string; to: number }
 
 type Gesture = {
   id: string
@@ -50,8 +50,8 @@ type Gesture = {
 
 /** How long a finger rests on a card before its menu opens. Shorter than the phone's own long press. */
 const HOLD_MS = 380
-/** A finger that travels this far before then is scrolling. */
-const SCROLL_SLACK = 10
+/** A finger that travels this far before then is scrolling. No more than the browser's own allowance, or it would start scrolling first. */
+const SCROLL_SLACK = 8
 /** How far a held finger, or a pressed mouse, travels before the card comes along. */
 const DRAG_AFTER = { touch: 8, mouse: 4 }
 /** The pointer travels this far between two rearrangements, so cards of unequal height cannot swap back and forth under it. */
@@ -66,7 +66,7 @@ function moved<T>(list: T[], from: number, to: number): T[] {
   return out
 }
 
-export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
+export const Wall = memo(function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
   const wall = useRef<HTMLDivElement>(null)
   const cards = useRef(new Map<string, HTMLElement>())
   const [width, setWidth] = useState(0)
@@ -77,11 +77,14 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
   const dragAt = useRef({ x: 0, y: 0 })
   /** Cards glide to a new place only once the wall has been laid out a first time. */
   const [settled, setSettled] = useState(false)
-  const playing = usePlaying()
 
   const gap = width < 600 ? 8 : 12
   const { count, width: columnWidth } = columnsFor(width, gap)
-  const order = useMemo(() => (drag ? moved(items, drag.from, drag.to) : items), [items, drag])
+  // Where the dragged card is now is looked up each time: the wall can change under a drag, when an upload lands or another device adds something.
+  const order = useMemo(() => {
+    const from = drag ? items.findIndex((item) => item.id === drag.id) : -1
+    return drag && from >= 0 ? moved(items, from, Math.min(drag.to, items.length - 1)) : items
+  }, [items, drag])
   const { slots, height } = useMemo(
     () => layOut(order.map((item) => heights.get(item.id) ?? ESTIMATE), count, columnWidth, gap),
     [order, heights, count, columnWidth, gap],
@@ -138,6 +141,14 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
     const frame = requestAnimationFrame(() => setSettled(true))
     return () => cancelAnimationFrame(frame)
   }, [width, settled])
+
+  // The dragged card was deleted on another device: there is nothing left to drop.
+  const dragGone = drag !== null && !items.some((item) => item.id === drag.id)
+  useEffect(() => {
+    if (!dragGone) return
+    dragNow.current = null
+    setDragState(null)
+  }, [dragGone])
 
   // What the gestures need of the latest render. They are bound once.
   const latest = useRef({ items, canDrag, slots, columnWidth, onMenu })
@@ -223,7 +234,7 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
       gesture.movedY = gesture.y - box.top
       dragAt.current = { x: gesture.x - box.left - gesture.grabX, y: gesture.y - box.top - gesture.grabY }
       document.documentElement.classList.add('v-dragging')
-      setDrag({ id: gesture.id, from, to: from })
+      setDrag({ id: gesture.id, to: from })
       frame = requestAnimationFrame(scrollNearEdges)
       return true
     }
@@ -238,7 +249,7 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
         swallowClick = gesture?.touch === null
         setTimeout(() => (swallowClick = false), 60)
         setDrag(null)
-        if (drop && current.to !== current.from) moveItem(current.id, current.to)
+        if (drop) moveItem(current.id, current.to)
       }
       gesture = null
       document.documentElement.classList.remove('v-dragging')
@@ -257,7 +268,10 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
 
     // ---- the mouse (and a pen) ----
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType === 'touch' || event.button !== 0 || gesture) return
+      if (event.pointerType === 'touch' || event.button !== 0) return
+      // A press whose release was never heard of (the button let go outside the window) is over by now.
+      if (gesture?.touch === null) end(false)
+      if (gesture) return
       const card = cardOf(event.target)
       if (!card) return
       gesture = begin(card, event.clientX, event.clientY, null)
@@ -268,6 +282,8 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
     }
     const onPointerMove = (event: PointerEvent) => {
       if (!gesture || gesture.touch !== null) return
+      // The button was let go where the page could not see it.
+      if (event.buttons === 0) return end(false)
       gesture.x = event.clientX
       gesture.y = event.clientY
       if (gesture.phase === 'pressed') {
@@ -283,6 +299,8 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
     const touchOf = (event: TouchEvent) => [...event.changedTouches].find((touch) => touch.identifier === gesture?.touch)
     const onTouchStart = (event: TouchEvent) => {
       lastTouch = Date.now()
+      // A hold whose end was never heard of (its card left the page under the finger) is over by now.
+      if (gesture && gesture.touch !== null && ![...event.touches].some((touch) => touch.identifier === gesture!.touch)) end(false)
       if (gesture) {
         // A second finger: this is no longer a hold. A drag under way goes on with the first.
         if (gesture.touch !== null && gesture.phase === 'pressed') end(false)
@@ -311,8 +329,10 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
         if (far > SCROLL_SLACK) end(false)
         return
       }
-      // From here on the finger moves the card, not the page.
+      // From here on the finger moves the card, not the page. If the browser has begun to scroll all the
+      // same, which it does not let a page stop, the hold is over; its menu stays.
       if (event.cancelable) event.preventDefault()
+      else if (gesture.phase === 'held') return end(false)
       if (gesture.phase === 'held') {
         if (far < DRAG_AFTER.touch || !latest.current.canDrag) return
         latest.current.onMenu(null)
@@ -400,10 +420,10 @@ export function Wall({ items, canDrag, lifted, onMenu, onOpen }: Props) {
               className={dragged ? 'v-card dragged' : lifted === item.id ? 'v-card lifted' : 'v-card'}
               style={{ width: columnWidth, transform: `translate3d(${at.x}px, ${at.y}px, 0)` }}
             >
-              <Card item={item} playing={playing?.id === item.id ? playing : null} onOpen={onOpen} />
+              <Card item={item} onOpen={onOpen} />
             </div>
           )
         })}
     </div>
   )
-}
+})

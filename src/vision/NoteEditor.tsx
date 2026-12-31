@@ -6,6 +6,8 @@ import { setNoteText } from './items.ts'
 export function NoteEditor({ item, onClose }: { item: Item; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  // The text as it was when the note was opened. It may change underneath, from another device, and closing an untouched note must not undo that.
+  const opened = useRef(item.text)
   const [left, setLeft] = useState(MAX_NOTE - item.text.length)
   // The on-screen keyboard covers the bottom of the window: the note keeps to what is left above it.
   const [room, setRoom] = useState(() => window.visualViewport?.height ?? window.innerHeight)
@@ -19,7 +21,7 @@ export function NoteEditor({ item, onClose }: { item: Item; onClose: () => void 
   }, [])
   const close = () => {
     const text = field.current?.value.trim() ?? ''
-    if (text && text !== item.text) setNoteText(item.id, text)
+    if (text && text !== opened.current.trim()) setNoteText(item.id, text)
     onClose()
   }
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOnline } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { navigate, useQuery } from '../router.tsx'
@@ -59,6 +59,16 @@ function Uploads() {
   )
 }
 
+/** Stops what is playing once its item is no longer on the wall: deleted here, or on another device. */
+function StopWhenGone({ items }: { items: Item[] }) {
+  const playing = usePlaying()
+  const gone = playing !== null && !items.some((item) => item.id === playing.id)
+  useEffect(() => {
+    if (gone) stopPlaying()
+  }, [gone])
+  return null
+}
+
 /** What is being dragged over the window, if it is something the wall can take. */
 function carries(event: DragEvent): boolean {
   const types = event.dataTransfer?.types ?? []
@@ -68,7 +78,6 @@ function carries(event: DragEvent): boolean {
 export function VisionView() {
   const items = useItems()
   const query = useQuery()
-  const playing = usePlaying()
   const uploads = useUploads()
   const [menu, setMenu] = useState<MenuAsk | null>(null)
   const [open, setOpen] = useState<{ id: string; as: 'picture' | 'note' } | null>(null)
@@ -155,10 +164,11 @@ export function VisionView() {
 
   const menuItem = menu ? items.find((item) => item.id === menu.id) : undefined
   const openItem = open ? items.find((item) => item.id === open.id) : undefined
-  const onOpen = (item: Item) => {
+  // The same function every time, so the cards are not all drawn again when anything on the page changes.
+  const onOpen = useCallback((item: Item) => {
     if (item.kind === 'note') setOpen({ id: item.id, as: 'note' })
     else if (item.kind === 'image') setOpen({ id: item.id, as: 'picture' })
-  }
+  }, [])
   const step = (by: -1 | 1) => {
     const pictures = shown.filter((item) => item.kind === 'image')
     const next = pictures[pictures.findIndex((item) => item.id === open?.id) + by]
@@ -196,6 +206,7 @@ export function VisionView() {
         </nav>
       )}
       <Uploads />
+      <StopWhenGone items={items} />
       {items.length === 0 && uploads.length === 0 ? (
         <div className="empty">
           <p className="dim">Nothing kept yet</p>
@@ -205,7 +216,7 @@ export function VisionView() {
         <Wall items={shown} canDrag={!filtering} lifted={menuItem?.id ?? null} onMenu={setMenu} onOpen={onOpen} />
       )}
       {menu && menuItem && (
-        <ItemPanel key={menuItem.id} item={menuItem} at={menu.touch ? null : menu} known={known} playing={playing} onOpen={onOpen} onClose={() => setMenu(null)} />
+        <ItemPanel key={menuItem.id} item={menuItem} at={menu.touch ? null : menu} known={known} onOpen={onOpen} onClose={() => setMenu(null)} />
       )}
       {openItem && open?.as === 'picture' && <Lightbox item={openItem} onClose={() => setOpen(null)} onStep={step} />}
       {openItem && open?.as === 'note' && <NoteEditor key={openItem.id} item={openItem} onClose={() => setOpen(null)} />}

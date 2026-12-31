@@ -13,19 +13,27 @@ const taken = new Set<string>()
 
 /**
  * Puts what other apps shared to VOID on the wall. Words go on at once, even offline. A file is sent
- * to the server first, and stays in the inbox until that is done, so closing VOID does not lose it.
+ * to the server first, and stays in the inbox until it is sent or given up on, so closing VOID does not lose it.
+ *
+ * The share sheet only ever opens the installed app. The same address can be posted to by any web
+ * page the user visits, though, and the service worker cannot tell the two apart; that lands in a
+ * browser tab, never in the installed app's window. So what arrives in a browser tab is thrown away.
  */
-export async function takeShared(db: LocalDb): Promise<void> {
+export async function takeShared(db: LocalDb, installed = !matchMedia('(display-mode: browser)').matches): Promise<void> {
   for (const { key, shared } of await readInbox(db)) {
     if (taken.has(key)) continue
+    if (!installed) {
+      await dropShared(db, key)
+      continue
+    }
     taken.add(key)
     if (shared.file) {
       addFiles([new File([shared.file], shared.name ?? 'file', { type: shared.file.type })], () => void dropShared(db, key))
       continue
     }
     const what = whatWasShared(shared.words ?? {})
-    if (what?.kind === 'link') addLink(what.url)
-    else if (what) addNote(what.text)
+    if (what?.kind === 'link') addLink(what.url, true)
+    else if (what) addNote(what.text, true)
     await dropShared(db, key)
   }
 }

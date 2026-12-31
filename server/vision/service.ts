@@ -52,6 +52,8 @@ const COVER_WIDTH = 480
 /** An animated picture larger than this is shown as it is rather than made small, which would take long. */
 const MAX_ANIMATED = 20 * 1024 * 1024
 const PAGE_BYTES = 2 * 1024 * 1024
+/** For this long, a file downloaded from an address is handed out again instead of being downloaded again. */
+const REFETCH_AFTER_MS = 60 * 60_000
 const PREVIEW_BYTES = 15 * 1024 * 1024
 const DOWNLOAD_MS = 30 * 60_000
 const DAY = 24 * 60 * 60 * 1000
@@ -298,15 +300,40 @@ export function createVision(options: VisionOptions) {
     }
   }
 
+  const fetching = new Map<string, Promise<VisionLink>>()
+  const fetched = new Map<string, { at: number; link: VisionLink }>()
+
   /**
    * Reads the address the user gave. A page becomes what a card shows of it: title, description, the
    * site's name and its preview picture. Anything else is a file, and is kept like an upload.
    */
-  async function fetchLink(address: string): Promise<VisionLink> {
+  function fetchLink(address: string, typed = false): Promise<VisionLink> {
+    const key = `${typed ? 'typed' : 'given'} ${address.trim()}`
+    // A file that was downloaded for this address a moment ago is the answer again: a device whose request
+    // died while it waited asks a second time, and must not set off a second download.
+    const recent = fetched.get(key)
+    if (recent && recent.at > now() - REFETCH_AFTER_MS && recent.link.is === 'file' && db.prepare('SELECT 1 FROM vision_files WHERE id = ?').get(recent.link.file.id)) {
+      return Promise.resolve(recent.link)
+    }
+    // Two devices asking for the same address at once share one reading of it.
+    const running = fetching.get(key)
+    if (running) return running
+    const reading = readLink(address, typed)
+      .then((link) => {
+        if (link.is === 'file') fetched.set(key, { at: now(), link })
+        for (const [other, entry] of fetched) if (entry.at <= now() - REFETCH_AFTER_MS) fetched.delete(other)
+        return link
+      })
+      .finally(() => fetching.delete(key))
+    fetching.set(key, reading)
+    return reading
+  }
+
+  async function readLink(address: string, typed: boolean): Promise<VisionLink> {
     let opened
     try {
-      // The user typed the address, so it may be a machine on the home network.
-      opened = await open(net, address.trim(), { allowPrivate: true, headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' } })
+      // An address the user typed may be a machine on the home network. One that another app handed over may not.
+      opened = await open(net, address.trim(), { allowPrivate: typed, headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' } })
     } catch (error) {
       throw problemOf(error)
     }

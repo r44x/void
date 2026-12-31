@@ -40,6 +40,8 @@ export type Item = {
   secs: number
   /** For a link: whether the server has read it yet ("" when not), and how that went. */
   fetched: '' | 'yes' | 'failed'
+  /** "share" for what another app handed to VOID. The server does not follow such a link into the home network. */
+  via: '' | 'share'
   addedAt: number
 }
 
@@ -95,6 +97,7 @@ export function toItems(records: SyncRecord[]): Item[] {
       h: number(data.h),
       secs: number(data.secs),
       fetched: data.fetched === 'yes' || data.fetched === 'failed' ? data.fetched : '',
+      via: data.via === 'share' ? 'share' : '',
       addedAt: number(data.addedAt),
     })
   }

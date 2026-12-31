@@ -14,15 +14,19 @@ import { applyLink, currentItems, linksAddedHere, setFields } from './items.ts'
 const AT_ONCE = 2
 const OTHERS_WAIT_MS = 30_000
 const RETRY_AFTER_MS = [20_000, 60_000, 5 * 60_000]
+/** After the server has tried this often and the site has not answered, the link is left as its address. "read it again" tries afresh. */
+const MAX_TRIES = 5
 const busy = new Set<string>()
 /** Links the server could not read for now, with when to ask again and how often that has happened. */
 const later = new Map<string, { at: number; tries: number }>()
 let timer: ReturnType<typeof setTimeout> | undefined
 
-async function read(id: string, url: string): Promise<void> {
+async function read(id: string, url: string, typed: boolean): Promise<void> {
   busy.add(id)
+  let answered = false
   try {
-    const res = await fetch('/api/vision/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) })
+    const res = await fetch('/api/vision/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, typed }) })
+    answered = true
     if (res.ok) {
       applyLink(id, (await res.json()) as VisionLink)
       later.delete(id)
@@ -34,8 +38,15 @@ async function read(id: string, url: string): Promise<void> {
       throw new Error(`status ${res.status}`)
     }
   } catch {
-    const tries = (later.get(id)?.tries ?? 0) + 1
-    later.set(id, { at: Date.now() + RETRY_AFTER_MS[Math.min(tries - 1, RETRY_AFTER_MS.length - 1)]!, tries })
+    // Only the server's own failures count towards giving up: while it is out of reach there is nothing to conclude.
+    const before = later.get(id)?.tries ?? 0
+    const tries = answered ? before + 1 : before
+    if (tries >= MAX_TRIES) {
+      setFields(id, { fetched: 'failed' })
+      later.delete(id)
+    } else {
+      later.set(id, { at: Date.now() + RETRY_AFTER_MS[Math.min(Math.max(tries, 1) - 1, RETRY_AFTER_MS.length - 1)]!, tries })
+    }
   } finally {
     busy.delete(id)
     look()
@@ -57,7 +68,7 @@ function look(): void {
       continue
     }
     if (busy.size >= AT_ONCE) return
-    void read(item.id, item.url)
+    void read(item.id, item.url, item.via !== 'share')
   }
   if (next !== Infinity) timer = setTimeout(look, next - Date.now() + 50)
 }

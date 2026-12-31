@@ -5,7 +5,7 @@ import { Icon } from '../icons.tsx'
 import { cleanTag, saveUrl, siteOf, sizeWords, timeWords, type Item } from './item.ts'
 import { removeItem, setTags } from './items.ts'
 import { readAgain } from './links.ts'
-import { playVideo, toggleTrack, type Playing } from './player.ts'
+import { playVideo, toggleTrack, usePlaying } from './player.ts'
 
 /**
  * An item's menu: its tags, what can be done with it, and deleting it. With a mouse it opens where
@@ -97,12 +97,12 @@ type Props = {
   at: { x: number; y: number } | null
   /** Every tag in use, the most used first. */
   known: string[]
-  playing: Playing
   onOpen: (item: Item) => void
   onClose: () => void
 }
 
-export function ItemPanel({ item, at, known, playing, onOpen, onClose }: Props) {
+export function ItemPanel({ item, at, known, onOpen, onClose }: Props) {
+  const playing = usePlaying()
   const narrow = useMediaQuery('(max-width: 599px)')
   const point = narrow ? null : at
   const panel = useRef<HTMLDivElement>(null)

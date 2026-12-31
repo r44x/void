@@ -20,6 +20,7 @@ test('records become items in the order of the wall, and half-formed ones are le
   assert.deepEqual(items.map((item) => item.id), ['a', 'b', 'tie', 'c'])
   assert.deepEqual(items[0]!.tags, ['read', 'later'])
   assert.deepEqual([items[0]!.fetched, items[1]!.fetched], ['yes', ''])
+  assert.deepEqual(toItems([record('s', { kind: 'link', position: 'a0', url: 'https://example.com/', via: 'share' }), record('t', { kind: 'link', position: 'a1', url: 'https://example.com/', via: 'anything else' })]).map((item) => item.via), ['share', ''])
   assert.deepEqual([items[3]!.w, items[3]!.h, items[3]!.secs, items[3]!.title], [800, 600, 0, ''])
 })
 

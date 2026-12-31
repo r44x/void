@@ -55,11 +55,14 @@ registerRoute(({ url }) => url.pathname.startsWith('/api/vision/small/'), new Ca
  * What another app shares to VOID arrives as a form posted to /share (see share_target in vite.config.ts).
  * It is put down on the device, and VOID opens on the wall, where the page picks it up (vision/start.ts).
  * This works offline too: the words go on the wall at once, the files when the server is next in reach.
+ * The page takes in only what arrives in the installed app's window, which is where a share leads (vision/start.ts).
  */
 registerRoute(
   ({ url }) => url.pathname === '/share',
   async ({ request }) => {
     try {
+      // A share comes from the device, with no page behind it. A form on some other site says where it is from, unless it hides it.
+      if (request.referrer && new URL(request.referrer).origin !== self.location.origin) return Response.redirect('/vision', 303)
       const form = await request.formData()
       const word = (name: string) => {
         const value = form.get(name)
