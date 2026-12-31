@@ -88,7 +88,7 @@ An item is a synced record in the `culture` collection (`shared/culture.ts` says
 - The small pictures of search results come through the server, at addresses it has signed, so a device never contacts a source.
 - TMDB lets what it gives be kept for six months at most, so a film's or series' details and poster are fetched again every 150 days. That also brings a series its new seasons.
 
-Settings carries the notice TMDB asks for ("This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB"), and offers both shelves as a JSON file (`/api/export/culture.json`). Not kept on purpose: ratings, notes, episodes, where to stream.
+Settings carries the notice TMDB asks for ("This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB") under TMDB's logo (`public/tmdb.svg`, its own file from its [attribution page](https://www.themoviedb.org/about/logos-attribution), not to be redrawn or recoloured), and offers both shelves as a JSON file (`/api/export/culture.json`). Not kept on purpose: ratings, notes, episodes, where to stream.
 
 ## Weather
 

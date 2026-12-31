@@ -173,6 +173,10 @@ export function StatusSections() {
         .
       </p>
       <p className="dim hint">
+        {/* TMDB asks that its logo stand by what comes from it, as its file gives it. */}
+        <a className="source-logo" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
+          <img src="/tmdb.svg" alt="TMDB" width="77" height="10" />
+        </a>
         What Culture shows of films and series, pictures included, comes from{' '}
         <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
           TMDB

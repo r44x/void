@@ -2645,3 +2645,15 @@ main.view-weather {
   display: inline-flex;
   gap: 8px;
 }
+
+/* The logo of a source in the credits: the height of a capital, on a line of its own above its notice. */
+.source-logo {
+  display: block;
+  width: fit-content;
+  margin-bottom: 8px;
+  line-height: 0;
+}
+
+.source-logo img {
+  display: block;
+}

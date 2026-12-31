@@ -115,3 +115,14 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+================================================================================
+TMDB (films and series in Culture)
+https://www.themoviedb.org
+================================================================================
+
+What Culture shows of films and series, pictures included, comes from TMDB.
+This application uses TMDB and the TMDB APIs but is not endorsed, certified, or
+otherwise approved by TMDB. The TMDB logo shown in Settings (/tmdb.svg) is
+TMDB's own file, unchanged, used as its attribution page asks:
+https://www.themoviedb.org/about/logos-attribution
