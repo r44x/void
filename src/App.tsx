@@ -1,12 +1,14 @@
 import { useEffect } from 'react'
 import { Link, navigate, usePath } from './router.tsx'
 import { useAppearanceOnPage } from './appearanceStore.ts'
+import { useKeptPosters } from './culture.ts'
 import { useUnreadCount } from './feeds/unread.ts'
 import { useOpenTaskCount } from './todos.ts'
 import { useSyncStatus } from './sync/store.ts'
 import { formatDay, formatTime } from './format.ts'
 import { useMinute } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { CultureView } from './views/CultureView.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
@@ -14,12 +16,13 @@ import { TodosView } from './views/TodosView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
 import { Steady } from './views/parts.tsx'
 
-type View = 'home' | 'feeds' | 'lists' | 'weather' | 'settings'
+type View = 'home' | 'feeds' | 'lists' | 'culture' | 'weather' | 'settings'
 
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
   { id: 'home', path: '/', label: 'home', icon: 'home' },
   { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'feeds' },
   { id: 'lists', path: '/lists', label: 'lists', icon: 'lists' },
+  { id: 'culture', path: '/culture', label: 'culture', icon: 'culture' },
 ]
 
 function viewFromPath(path: string): View {
@@ -28,7 +31,7 @@ function viewFromPath(path: string): View {
   if (first === 'status') return 'settings'
   // The lists lived at /todos once; App sends those addresses on to /lists.
   if (first === 'todos') return 'lists'
-  return first === 'feeds' || first === 'lists' || first === 'weather' || first === 'settings' ? first : 'home'
+  return first === 'feeds' || first === 'lists' || first === 'culture' || first === 'weather' || first === 'settings' ? first : 'home'
 }
 
 /** The day and the time, in the top bar. */
@@ -67,10 +70,12 @@ export function App() {
   const { state } = useSyncStatus()
   const troubled = state === 'unreachable' || state === 'refused' || state === 'unsaved'
   useAppearanceOnPage()
+  // The posters of Culture are kept on the device from any screen, so the shelves have them offline.
+  useKeptPosters()
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
   const openTasks = useOpenTaskCount()
-  const waiting = { home: 0, feeds: unread, lists: openTasks, weather: 0, settings: 0 } satisfies Record<View, number>
+  const waiting = { home: 0, feeds: unread, lists: openTasks, culture: 0, weather: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
@@ -108,8 +113,9 @@ export function App() {
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'lists' && <TodosView listId={path.split('/')[2]} />}
+        {view === 'culture' && <CultureView section={path.split('/')[2]} />}
         {view === 'weather' && <WeatherView />}
-        {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}
+        {view === 'settings' && <SettingsView part={path.split('/')[2]} />}
       </main>
 
       <nav className="tabs" aria-label="Sections">

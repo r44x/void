@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
-import { Icon } from '../icons.tsx'
+import { Icon, type IconName } from '../icons.tsx'
 import { addTodo, type Todo } from '../todos.ts'
 
 /** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
@@ -115,5 +115,62 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
         onChange={(event) => setText(event.currentTarget.value)}
       />
     </form>
+  )
+}
+
+export type SheetAction = {
+  icon: IconName
+  label: string
+  act: () => void
+  /** For an action that cannot be taken back: the first tap changes the words to these, the second acts. */
+  confirm?: string
+}
+
+/**
+ * What a held finger brings up: the things that can be done to one item of a list, without opening it.
+ * A sheet at the foot of a phone's screen; a tap beside it, or going back, puts it away.
+ */
+export function Sheet(props: { label: string; title: string; sub?: string; actions: SheetAction[]; onClose: () => void }) {
+  const { label, title, sub, actions, onClose } = props
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [asking, setAsking] = useState<number | null>(null)
+  // The finger that opened the sheet is still down. Lifting it must not count as a tap on whatever
+  // the sheet has put under it, so a tap only counts once it has begun on the sheet.
+  const begun = useRef(false)
+  const meant = (event: MouseEvent) => begun.current || event.detail === 0
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  const choose = (event: MouseEvent, index: number) => {
+    if (!meant(event)) return
+    const action = actions[index]!
+    if (action.confirm && asking !== index) return setAsking(index)
+    action.act()
+    onClose()
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-label={label}
+      onClose={onClose}
+      onPointerDown={() => (begun.current = true)}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && meant(event)) onClose()
+      }}
+    >
+      <div className="sheet-body">
+        <p className="sheet-title">
+          <span>{title}</span>
+          {sub && <span className="dim">{sub}</span>}
+        </p>
+        {actions.map((action, index) => (
+          <button key={action.label} type="button" className={asking === index ? 'warn' : undefined} onClick={(event) => choose(event, index)}>
+            <Icon name={action.icon} />
+            {asking === index ? action.confirm : action.label}
+          </button>
+        ))}
+      </div>
+    </dialog>
   )
 }

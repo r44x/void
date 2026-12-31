@@ -15,6 +15,16 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   articleState: { read: 'boolean', saved: 'boolean' },
   /** Places to show the weather for. */
   places: { name: 'string', region: 'string', latitude: 'number', longitude: 'number', position: 'string' },
+  /**
+   * A film or series to watch, or a book to read (see culture.ts). A device writes the first two lines;
+   * the server writes the last, from the item's source. `at` is when it was added, then when it was
+   * marked watched or read. `infoFor` names the source and ref the server's fields were fetched for.
+   */
+  culture: {
+    shelf: 'string', kind: 'string', title: 'string', typed: 'string', year: 'number', done: 'boolean', at: 'number',
+    source: 'string', ref: 'string', match: 'string', matchFrom: 'number',
+    by: 'string', length: 'number', genres: 'string', summary: 'string', picture: 'string', infoFor: 'string',
+  },
 }
 
 /**

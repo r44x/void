@@ -86,6 +86,27 @@ export async function makeCard(bytes: Uint8Array): Promise<Picture | null> {
   }
 }
 
+/**
+ * A poster or a book's cover, no wider than asked, at its own shape. Without sharp the file is passed
+ * through if it is small enough to store as it is.
+ */
+export async function makePoster(bytes: Uint8Array, width: number): Promise<Picture | null> {
+  const type = sniffImageType(bytes)
+  if (!type) return null
+  const sharp = await loadSharp()
+  if (!sharp) return bytes.byteLength <= PASS_THROUGH_THUMB ? { data: bytes, type } : null
+  try {
+    const image = sharp(bytes, { failOn: 'none', limitInputPixels: 60_000_000 })
+    const { width: has = 0, height = 0 } = await image.metadata()
+    // Sources answer "no cover" with a one-pixel picture as often as with an error.
+    if (has < 40 || height < 40) return null
+    const data = await image.rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer()
+    return { data, type: 'image/webp' }
+  } catch {
+    return null
+  }
+}
+
 /** A picture for the article body: no wider than a reading column needs. */
 export async function shrinkPicture(bytes: Uint8Array): Promise<Picture | null> {
   const type = sniffImageType(bytes)

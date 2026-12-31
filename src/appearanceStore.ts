@@ -8,7 +8,7 @@ import type { SyncRecord } from '../shared/records.ts'
  * follows a change. A copy stays on the device too, so the page is right from its first paint.
  */
 
-const KEYS = ['theme', 'accent', 'font', 'textSize', 'density', 'feedLayout'] as const
+const KEYS = ['theme', 'accent', 'font', 'textSize', 'density', 'feedLayout', 'cultureLayout'] as const
 const CACHE_KEY = 'void.appearance'
 
 function fromRecords(records: SyncRecord[]): Appearance {

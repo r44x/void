@@ -1,10 +1,11 @@
 # VOID
 
-A personal home page: weather, an RSS reader and plain task lists. It runs on a home server, installs on a phone as an app and keeps working offline.
+A personal home page: weather, an RSS reader, plain task lists, and shelves for the films, series and books you mean to get to. It runs on a home server, installs on a phone as an app and keeps working offline.
 
 - **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them; once everything is read, the latest articles stay there, dimmed, under "Latest".
 - **Feeds** is an RSS and Atom reader: one stream with pictures (what is unread runs oldest first, everything and what is saved newest first), read and saved marks, and OPML import and export.
 - **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging. On a screen with room for it every list is on the page at once, side by side in a row that scrolls sideways; a phone shows one list at a time.
+- **Culture** holds two shelves, one for films and series and one for books, each with what is waiting and what you have watched or read. Titles are looked up as you type, and every item keeps its poster, who made it and what it is about.
 
 Everything keeps working offline and catches up when the server is back in reach.
 
@@ -26,7 +27,7 @@ For development, run `npm run dev:server` and `npm run dev` side by side. Vite s
 
 - `src/` is the web app (React, built by Vite, installable and cached for offline use).
 - `shared/` holds what both sides must agree on: clock stamps, records, what may be written, and limits.
-- `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder and a `backups` folder.
+- `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder, a `culture` folder of posters and a `backups` folder.
 - `Dockerfile` and `.github/workflows/image.yml` build the image for x86 and ARM when a `v*` tag is pushed. `.github/workflows/test.yml` checks the types and runs the tests on every push to `main`.
 
 ## How sync works
@@ -66,6 +67,29 @@ The server is a polite guest on the sites it reads:
 
 A Steam developer, publisher, franchise or curator page (`store.steampowered.com/developer/valve`) can be added like any website. Steam does not advertise the feed behind such a page, so `server/feeds/steam.ts` reads the page's group number and follows `/feeds/news/group/<number>/`: the developer's own posts, not the news of each of its games. That feed calls itself "4 RSS Feed", so the name comes from the page and a later fetch never replaces it.
 
+## Culture
+
+Two shelves at `/culture/watch` and `/culture/books`, each with two sides: to watch and watched, to read and read. An item carries one date: when it was added, then when it was marked. What waits is listed newest first; what is done reads as a journal, by year. Posters as cards, or a list, chosen in the header or in Settings (`cultureLayout`). Opening an item shows it beside the shelf, as an article opens in Feeds; a finger held on one offers the same actions.
+
+An item is a synced record in the `culture` collection (`shared/culture.ts` says who writes what). A device adds it and marks it; the server fills in the rest from the item's source and keeps the poster in `data/culture/`. So the shelves, pictures included, read offline, and nothing is asked of a source while browsing.
+
+**Sources.** Films and series come from [TMDB](https://www.themoviedb.org/), which asks for a key: the free one any TMDB account can create. It is pasted in Settings, checked with TMDB, kept in the database and never sent back to a device, which only learns its last four characters. Books come from [Open Library](https://openlibrary.org/), which needs none. Google Books is not used: its terms do not allow keeping what it returns, and keeping it is the point.
+
+**Finding and adding.** The field at the top of a shelf filters what is already on it as you type, and under that shows what the source finds. A device waits a third of a second after the last key, needs two characters, and drops a search the next one overtakes. Picking a result adds it. A result already on the shelf says so and opens that item.
+
+**Titles as typed.** A title can be added as its bare words: when the server is out of reach, or when the source has nothing by that name. The server then looks for it, at once and again once a day for 30 days. It takes a match by itself only when that is plain (`pickMatch` in `shared/culture.ts`): one result, and no other, carries exactly that title, ignoring case, accents and a leading "the"; or one of that title is far better known at the source than every other of it (the novel, not a study guide of the same name). A year typed after the title settles it ("dune 1984"). Otherwise the item says "choose a match" and lists the candidates. Every matched item has "wrong match", to pick another or to go back to the bare words, which the server then leaves alone.
+
+**The server is a polite guest here too** (`server/culture/service.ts`):
+
+- Each source is asked one thing at a time with a pause between: a second for Open Library, which allows one request a second without a contact address. Pictures are fetched a few at a time.
+- A person's search goes ahead of background work. A search still waiting its turn when the next arrives is never sent.
+- Answers to searches are remembered for twelve hours, so the same words cost a source one request.
+- A source that says it is busy (429 or 503, with or without `Retry-After`) is left alone for as long as it asks, between ten seconds and an hour. An item whose source could not be asked is tried again after a minute, then five, then thirty, up to a day.
+- The small pictures of search results come through the server, at addresses it has signed, so a device never contacts a source.
+- TMDB lets what it gives be kept for six months at most, so a film's or series' details and poster are fetched again every 150 days. That also brings a series its new seasons.
+
+Settings carries the notice TMDB asks for ("This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB"), and offers both shelves as a JSON file (`/api/export/culture.json`). Not kept on purpose: ratings, notes, episodes, where to stream.
+
 ## Weather
 
 Forecasts come from [Open-Meteo](https://open-meteo.com/), asked directly by each device with the place's coordinates rounded to two decimals. Saved places sync between devices. The last forecast stays on the device and is shown, with its time, when offline.
@@ -76,11 +100,11 @@ The icons are [Solar](https://www.figma.com/community/file/1166831539721848736) 
 
 ## Settings
 
-The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities, and whether articles are a list or cards. The choices and what each one means are in `src/appearance.ts`; they are kept as six records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`, `feedLayout`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
+The look is chosen at `/settings`, reached from the gear icon in the top bar: light or dark (or as the device), one of six accent colours, one of six fonts, three text sizes and three densities, and whether articles, and films and books, are a list or cards. The choices and what each one means are in `src/appearance.ts`; they are kept as seven records in the synced `settings` collection (`theme`, `accent`, `font`, `textSize`, `density`, `feedLayout`, `cultureLayout`), so every device follows a change, and a copy in the device's own storage dresses the page before the data has loaded.
 
 The browser tab's icon is redrawn in the chosen accent (`faviconFor` in `src/appearance.ts`). The icon of the installed app is a file fixed at install time and stays amber.
 
-Below the look, the same screen shows the state of sync, this device and the server, and offers the backups and exports. The sync word in the top bar opens it there (`/settings/status`); the old `/status` address leads to the same place.
+Below the look comes the TMDB key (`/settings/culture` opens the screen there). Then the same screen shows the state of sync, this device and the server, and offers the backups and exports. The sync word in the top bar opens it there (`/settings/status`); the old `/status` address leads to the same place.
 
 `styles.css` reads the choices from the root element: `data-theme`, `data-text-size` and `data-density` attributes, and the custom properties `--accent-dark`, `--accent-light` and `--ui-font`. Text size works through `--size` (interface text), `--small` and `--small-line` (small print) and `--read` (articles): use those rather than pixel sizes, and `em` for a width that holds text. Density works through a handful of size variables (`--row`, `--feed-row`, `--headline`, `--wrow`, `--gap`): give a new kind of row one of those rather than a fixed height. To add an accent colour, add it to `ACCENTS` with a shade for each page; the tests check that both can be read as text. To add a font, install its `@fontsource` package, import its files in `src/main.tsx`, add it to `FONTS`, and add its licence to `public/third-party-notices.txt`.
 
@@ -116,7 +140,7 @@ A long press on the installed app's icon offers four shortcuts: Add task, Lists,
 
 ## Backups
 
-Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.
+Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML, and the todos and the shelves of Culture as JSON. The backup holds the shelves but not their posters, which are in `data/culture/`: a poster that is missing is fetched again by itself.
 
 To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server sees that the database is a backup (each backup carries a mark saying so) and gives it a new name, so every device starts over against it:
 

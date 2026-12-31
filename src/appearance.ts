@@ -49,9 +49,18 @@ export type Density = (typeof DENSITIES)[number]
 export const FEED_LAYOUTS = ['list', 'cards'] as const
 export type FeedLayout = (typeof FEED_LAYOUTS)[number]
 
-export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density; feedLayout: FeedLayout }
+/** `cultureLayout` is the same choice for the films and books of Culture, which are told apart by their posters. */
+export type Appearance = { theme: Theme; accent: AccentId; font: FontId; textSize: TextSize; density: Density; feedLayout: FeedLayout; cultureLayout: FeedLayout }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'amber', font: 'jetbrains', textSize: 'normal', density: 'normal', feedLayout: 'list' }
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: 'auto',
+  accent: 'amber',
+  font: 'jetbrains',
+  textSize: 'normal',
+  density: 'normal',
+  feedLayout: 'list',
+  cultureLayout: 'cards',
+}
 
 const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback: T): T =>
   choices.includes(value as T) ? (value as T) : fallback
@@ -68,6 +77,7 @@ export function toAppearance(stored: Partial<Record<keyof Appearance, unknown>>)
     textSize: oneOf(TEXT_SIZES, stored.textSize, DEFAULT_APPEARANCE.textSize),
     density: oneOf(DENSITIES, stored.density, DEFAULT_APPEARANCE.density),
     feedLayout: oneOf(FEED_LAYOUTS, stored.feedLayout, DEFAULT_APPEARANCE.feedLayout),
+    cultureLayout: oneOf(FEED_LAYOUTS, stored.cultureLayout, DEFAULT_APPEARANCE.cultureLayout),
   }
 }
 

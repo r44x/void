@@ -154,7 +154,7 @@ function createLanes(width: number, gapMs: number) {
 }
 
 /** "Retry-After" as a wait in milliseconds: it is either a number of seconds or a date. */
-function retryAfter(headers: Headers, now: number): number | null {
+export function retryAfter(headers: Headers, now: number): number | null {
   const value = headers.get('retry-after')?.trim()
   if (!value) return null
   if (/^\d+$/.test(value)) return Number(value) * 1000
