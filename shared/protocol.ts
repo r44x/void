@@ -1,6 +1,13 @@
 import type { Op, SyncRecord } from './records.ts'
 
+/**
+ * The version of the exchange a device speaks. From 2 on it understands `discard` and `refused`
+ * in the answer; an older app sends no version and is answered the old way.
+ */
+export const SYNC_VERSION = 2
+
 export type SyncRequest = {
+  v?: number
   /** The server database this device last synced with, or null on first contact. */
   epoch: string | null
   /** The device has everything up to this revision. */
@@ -13,12 +20,19 @@ export type SyncResponse = {
   /** The device now has everything up to this revision. */
   rev: number
   /**
-   * True when the server is not the database this device knew (replaced, or restored
-   * from an older backup). Nothing was applied; the device must send all it has, from zero.
+   * True when the server is not the database this device knew. Nothing was applied, and the device
+   * starts again from zero: by sending all it has, or by taking the server's copy if `discard` is set.
    */
   reset: boolean
+  /**
+   * With `reset`: the database is a backup that was put back, to go back to how things were. The device
+   * must not send what it holds, which would undo that. It keeps only the writes it had not sent yet.
+   */
+  discard?: boolean
   /** Records changed since the request's `since`, including by the request's own writes. */
   records: SyncRecord[]
+  /** Writes of this request that were not applied, by their place in `ops`, and why. The others were. */
+  refused?: { index: number; reason: string }[]
 }
 
 /** A feed the server follows. */

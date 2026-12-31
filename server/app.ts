@@ -9,7 +9,7 @@ import { MAX_OPS_PER_REQUEST, parseOp } from '../shared/schema.ts'
 import type { Db } from './db.ts'
 import type { Picture } from './feeds/images.ts'
 import { FeedProblem, type FeedService } from './feeds/service.ts'
-import { applyOps, changesSince, currentRev, exportTodos, getEpoch } from './records.ts'
+import { applyOps, changesSince, currentRev, exportTodos, getEpoch, renewEpoch, serverWins } from './records.ts'
 
 export type ServerInfo = {
   version: string
@@ -106,6 +106,16 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     })
   }
 
+  /**
+   * A device is level with this database by name, yet has seen changes it does not hold: the database
+   * has gone back in time. An older copy of the whole data folder was put in its place, or a power
+   * cut took its last writes. Either way its counters no longer mean what devices think, so it gets a
+   * new name and every device starts over, sending what it holds.
+   */
+  function wentBack(): void {
+    renewEpoch(db, false)
+  }
+
   app.get('/api/status', (c) => {
     noStore(c)
     return c.json({ ...info, now: new Date().toISOString(), ...health?.() })
@@ -121,24 +131,36 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     if (epoch !== null && typeof epoch !== 'string') return c.json({ error: 'bad_epoch' }, 400)
     if (typeof since !== 'number' || !Number.isSafeInteger(since) || since < 0) return c.json({ error: 'bad_since' }, 400)
     if (!Array.isArray(ops) || ops.length > MAX_OPS_PER_REQUEST) return c.json({ error: 'bad_ops' }, 400)
+    // An app from before version 2 of the exchange knows neither `discard` nor `refused`.
+    const modern = typeof body.v === 'number' && body.v >= 2
 
+    if (epoch === getEpoch(db) && since > currentRev(db)) wentBack()
     const serverEpoch = getEpoch(db)
     if ((epoch !== null && epoch !== serverEpoch) || since > currentRev(db)) {
-      return c.json({ epoch: serverEpoch, rev: 0, reset: true, records: [] } satisfies SyncResponse)
+      const discard = serverWins(db)
+      // An old app would answer a reset by sending all it holds, deletions included, and so undo the
+      // backup that was put back. It is refused instead, which changes nothing on it, until it has updated itself.
+      if (discard && !modern) return c.json({ error: 'update_needed' }, 400)
+      return c.json({ epoch: serverEpoch, rev: 0, reset: true, discard, records: [] } satisfies SyncResponse)
     }
 
     const parsed: Op[] = []
-    for (const input of ops) {
+    const refused: NonNullable<SyncResponse['refused']> = []
+    for (const [index, input] of ops.entries()) {
       const op = parseOp(input)
-      if (typeof op === 'string') return c.json({ error: 'bad_op', detail: op }, 400)
-      parsed.push(op)
+      if (typeof op !== 'string') parsed.push(op)
+      // An old app drops everything it sent once the request succeeds, so for it one bad write still refuses them all.
+      else if (!modern) return c.json({ error: 'bad_op', detail: op }, 400)
+      else refused.push({ index, reason: op })
     }
     const { rev, changed } = applyOps(db, parsed)
     if (changed) broadcast('rev', String(rev))
     for (const op of parsed) {
       if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
     }
-    return c.json({ epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) } satisfies SyncResponse)
+    const answer: SyncResponse = { epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) }
+    if (refused.length > 0) answer.refused = refused
+    return c.json(answer)
   })
 
   app.get(EVENTS_PATH, (c) => {
@@ -174,6 +196,7 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     const since = Number(c.req.query('since') ?? 0)
     const epoch = c.req.query('epoch') || null
     if (!Number.isSafeInteger(since) || since < 0) return c.json({ error: 'bad_since' }, 400)
+    if (epoch === getEpoch(db) && since > feeds.rev()) wentBack()
     const serverEpoch = getEpoch(db)
     const reset = (epoch !== null && epoch !== serverEpoch) || since > feeds.rev()
     const page = feeds.page(reset ? 0 : since)

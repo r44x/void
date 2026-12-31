@@ -14,7 +14,9 @@ const port = Number(process.env.PORT ?? 8080)
 
 const db = openDb(dataDir)
 const boots = recordBoot(db)
-if (renewIfRestored(db, dataDir)) console.log('This database is a restored copy: every device will start over against it.')
+const restored = renewIfRestored(db, dataDir)
+if (restored === 'put-back') console.log('This database is a backup that was put back: every device will take its copy in place of its own.')
+if (restored === 'new-home') console.log('This database is a backup in a new folder: every device will send what it holds, to fill in what is newer.')
 
 const feeds = createFeedService({ db, dataDir, log: (message) => console.log(message) })
 const backups = createBackups({ db, dataDir, log: (message) => console.log(message) })

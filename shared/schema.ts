@@ -25,6 +25,12 @@ export const SERVER_SCOPED = new Set(['articleState'])
 
 export const MAX_TEXT = 2000
 export const MAX_OPS_PER_REQUEST = 500
+/**
+ * A device sends no more than about this much in one request, and the rest in the next. The server and
+ * the proxies in front of it refuse large bodies (nginx at 1 MB unless told otherwise), and a refused
+ * body would be sent again and again. A note of accented or Asian text takes up to six bytes a character.
+ */
+export const MAX_REQUEST_BYTES = 400_000
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** Checks a write received from a device. Returns the clean write, or a reason it is refused. */

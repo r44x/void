@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { Clock } from '../../shared/hlc.ts'
 import { applyOp, emptyRecord, mergeRecord, type Fields, type Op, type SyncRecord } from '../../shared/records.ts'
-import { SyncRefused, syncAll, type Fetch } from './engine.ts'
+import { dropRefused as dropRefusedWrites, SyncRefused, syncAll, type Fetch } from './engine.ts'
 import { countOutbox, forgetRecords, openLocalDb, persistWrites, readAllRecords, type LocalDb } from './localDb.ts'
 
 /**
@@ -21,6 +21,9 @@ export type SyncStatus = {
   pending: number
   /** When this device last finished a sync, as an ISO time. */
   lastSyncedAt: string | null
+  /** How many of the waiting writes the server has refused, and the reason it gave for one of them. */
+  refused: number
+  refusedWhy: string | null
 }
 
 export const SYNC_TAG = 'void-sync'
@@ -39,7 +42,7 @@ const records = new Map<string, SyncRecord>()
 const listeners = new Set<() => void>()
 /** Live, non-deleted records per collection. Rebuilt lazily after each change. */
 let snapshot: Map<string, SyncRecord[]> | null = null
-let status: SyncStatus = { state: 'syncing', pending: 0, lastSyncedAt: localStorage.getItem(LAST_SYNC_KEY) }
+let status: SyncStatus = { state: 'syncing', pending: 0, lastSyncedAt: localStorage.getItem(LAST_SYNC_KEY), refused: 0, refusedWhy: null }
 let channel: BroadcastChannel | null = null
 
 function emit() {
@@ -208,11 +211,11 @@ export async function syncNow(): Promise<void> {
     if (unsaved.length > 0) await save([])
     do {
       runAgain = false
-      const { remote, pending, rev, reset } = await withLock(() => syncAll(db, fetchFn))
+      const { remote, pending, rev, reset, refused, refusedWhy } = await withLock(() => syncAll(db, fetchFn))
       serverRev = rev
       if (reset) await reloadFromDevice()
       const changed = mergeIntoMemory(remote) || reset
-      status = { ...status, pending: pending + unsaved.length }
+      status = { ...status, pending: pending + unsaved.length, refused, refusedWhy }
       if (changed) {
         emit()
         // Another tab must drop what it holds after a reset, not merely add to it.
@@ -222,7 +225,8 @@ export async function syncNow(): Promise<void> {
     failures = 0
     const lastSyncedAt = new Date().toISOString()
     localStorage.setItem(LAST_SYNC_KEY, lastSyncedAt)
-    setStatus({ state: stateNow('synced'), lastSyncedAt })
+    // Everything else went through, but the writes the server would not take are still to be dealt with.
+    setStatus({ state: stateNow(status.refused > 0 ? 'refused' : 'synced'), lastSyncedAt })
   } catch (error) {
     setStatus({ state: stateNow(error instanceof SyncRefused ? 'refused' : 'unreachable') })
     if (error instanceof SyncRefused) console.error('VOID sync was refused by the server', error)
@@ -234,6 +238,13 @@ export async function syncNow(): Promise<void> {
   } finally {
     running = false
   }
+}
+
+/** Gives up on the writes the server refused. This device keeps what they changed; the server and other devices never get it. */
+export async function dropRefused(): Promise<void> {
+  await withLock(() => dropRefusedWrites(db))
+  setStatus({ refused: 0, refusedWhy: null, pending: (await countOutbox(db)) + unsaved.length })
+  void syncNow()
 }
 
 /** Asks the browser to wake the service worker when the network returns, even if VOID is closed. */

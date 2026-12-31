@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { formatDayTime, formatSeconds } from '../format.ts'
 import { useInstall, useOnline, useServerCheck } from '../hooks.ts'
 import { useOfflineCopy } from '../pwa.ts'
-import { syncNow, useSyncStatus } from '../sync/store.ts'
+import { dropRefused, syncNow, useSyncStatus } from '../sync/store.ts'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -51,6 +51,20 @@ export function StatusSections() {
           {sync.state === 'unsaved' && (
             <Row label="what to do">
               <span className="warn">Your last changes are on screen but not saved here, so keep VOID open. The device's storage may be full; reloading VOID may help, but loses them.</span>
+            </Row>
+          )}
+          {sync.refused > 0 && (
+            <Row label="refused">
+              <span className="with-action">
+                <span className="warn">
+                  {sync.refused === 1 ? 'The server would not take 1 change' : `The server would not take ${sync.refused} changes`}
+                  {sync.refusedWhy ? ` (${sync.refusedWhy})` : ''}. Everything else is synced. {sync.refused === 1 ? 'It stays' : 'They stay'} on this device and{' '}
+                  {sync.refused === 1 ? 'is' : 'are'} tried again each time VOID is opened.
+                </span>
+                <button type="button" className="action" onClick={() => void dropRefused()}>
+                  give up on {sync.refused === 1 ? 'it' : 'them'}
+                </button>
+              </span>
             </Row>
           )}
           <Row label="waiting to send">

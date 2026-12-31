@@ -29,8 +29,9 @@ export function fakeNet(pages: Record<string, Page> = {}, addresses: Record<stri
 }
 
 /** A whole server on a temporary folder, reached without a network. */
-export function testServer(t: TestContext, options: { net?: Net; now?: () => number; hostGapMs?: number } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'void-test-'))
+export function testServer(t: TestContext, options: { net?: Net; now?: () => number; hostGapMs?: number; dir?: string } = {}) {
+  // A test may hand over a data folder it has prepared, such as one holding a backup.
+  const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'void-test-'))
   const db = openDb(dir)
   // No pause between requests to one site, and no spreading of feeds in time, unless a test asks: tests must be quick and exact.
   const feeds = createFeedService({ db, dataDir: dir, net: options.net ?? fakeNet().net, now: options.now, hostGapMs: options.hostGapMs ?? 0, random: () => 0 })

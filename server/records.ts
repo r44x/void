@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { applyOp, emptyRecord, type Op, type SyncRecord } from '../shared/records.ts'
 import { getMeta, setMeta, type Db } from './db.ts'
 
@@ -15,6 +16,22 @@ function toRecord(row: Row): SyncRecord {
 
 export function getEpoch(db: Db): string {
   return getMeta(db, 'epoch')!
+}
+
+/**
+ * Gives the database a new name, so that every device starts over against it.
+ * `serverWins` says how: true when a backup was put back to return to how things were, and devices
+ * must take this copy in place of their own; false when devices should send all they hold, to fill
+ * in what this database lacks.
+ */
+export function renewEpoch(db: Db, serverWins: boolean): void {
+  setMeta(db, 'epoch', randomUUID())
+  setMeta(db, 'serverWins', serverWins ? '1' : '0')
+}
+
+/** Whether devices that start over must take this database's copy in place of their own. */
+export function serverWins(db: Db): boolean {
+  return getMeta(db, 'serverWins') === '1'
 }
 
 /** The number of the latest change. Every change to a record gets the next number. */

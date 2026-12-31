@@ -7,6 +7,7 @@ import type { SyncResponse } from '../shared/protocol.ts'
 import type { Op } from '../shared/records.ts'
 import { createApp } from './app.ts'
 import { openDb, recordBoot } from './db.ts'
+import { renewEpoch } from './records.ts'
 import { testInfo as info, testServer } from './testing.ts'
 
 const stamp = (ms: number, node = 'devA') => `${String(ms).padStart(13, '0')}-0000-${node}`
@@ -19,11 +20,12 @@ function tempDir(t: TestContext, prefix: string) {
 
 function setup(t: TestContext) {
   const { app, db, dir, feeds } = testServer(t)
-  const sync = async (since: number, ops: Op[] = [], epoch: string | null = null) => {
+  // `v` is the version of the exchange the device speaks; an app from before versions sends none.
+  const sync = async (since: number, ops: Op[] = [], epoch: string | null = null, v?: number) => {
     const res = await app.request('/api/sync', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ epoch, since, ops }),
+      body: JSON.stringify({ v, epoch, since, ops }),
     })
     return { status: res.status, body: (await res.json()) as SyncResponse & { error?: string } }
   }
@@ -116,7 +118,20 @@ test('sync: a delete wins over an edit that arrives later', async (t) => {
   assert.equal(late.body.records[0]!.deleted, true)
 })
 
-test('sync: refuses bad writes without applying any of the batch', async (t) => {
+test('sync: a bad write is refused by name and the rest of the batch is applied', async (t) => {
+  const { sync } = setup(t)
+  const good: Op = { collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'milk' } }
+  const bad = { collection: 'todos', id: 't2', ts: stamp(2), fields: { admin: true } } as unknown as Op
+  const also: Op = { collection: 'todos', id: 't3', ts: stamp(3), fields: { text: 'bread' } }
+  const res = await sync(0, [good, bad, also], null, 2)
+  assert.equal(res.status, 200)
+  assert.deepEqual(res.body.refused, [{ index: 1, reason: 'unknown field admin' }])
+  assert.deepEqual(res.body.records.map((record) => record.id), ['t1', 't3'])
+  assert.equal((await sync(0, [good], null, 2)).body.refused, undefined, 'nothing is said when nothing is refused')
+})
+
+test('sync: an app from before refusals were named still has its whole batch refused', async (t) => {
+  // It drops everything it sent once a request succeeds, so applying part would lose the rest without a word.
   const { sync } = setup(t)
   const good: Op = { collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'milk' } }
   const bad = { collection: 'todos', id: 't2', ts: stamp(2), fields: { admin: true } } as unknown as Op
@@ -126,16 +141,46 @@ test('sync: refuses bad writes without applying any of the batch', async (t) => 
   assert.deepEqual((await sync(0)).body.records, [])
 })
 
-test('sync: a device that knew another database, or is ahead of this one, is told to start over', async (t) => {
+test('sync: a device that knew another database is told to start over', async (t) => {
   const { sync } = setup(t)
   const stale = await sync(0, [{ collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'x' } }], 'some-other-database')
   assert.equal(stale.body.reset, true)
+  assert.equal(stale.body.discard, false, 'it is to send what it holds')
   assert.deepEqual((await sync(0)).body.records, [], 'nothing is applied on a reset')
+})
 
-  const { body } = await sync(0)
+test('sync: a database that has gone back in time takes a new name, so every device starts over', async (t) => {
+  const { sync, app } = setup(t)
+  const { body } = await sync(0, [{ collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'x' } }])
+  assert.equal(body.rev, 1)
+  // This device has seen change 40 of the database by this name, which now holds only one.
   const ahead = await sync(40, [], body.epoch)
   assert.equal(ahead.body.reset, true)
-  assert.equal(ahead.body.epoch, body.epoch)
+  assert.equal(ahead.body.discard, false, 'devices fill in what the database lost')
+  assert.notEqual(ahead.body.epoch, body.epoch)
+  // A second device, which had seen nothing the database lacks, starts over as well.
+  const level = await sync(1, [], body.epoch)
+  assert.equal(level.body.reset, true)
+  assert.equal(level.body.epoch, ahead.body.epoch)
+  assert.equal((await sync(1, [], ahead.body.epoch)).body.reset, false)
+
+  // The same is noticed from the articles a device holds.
+  const articles = (await (await app.request(`/api/articles?since=7&epoch=${ahead.body.epoch}`)).json()) as { reset: boolean; epoch: string }
+  assert.equal(articles.reset, true)
+  assert.notEqual(articles.epoch, ahead.body.epoch)
+})
+
+test('sync: once a backup was put back, a device takes the server\'s copy, and an old app is held off until it updates', async (t) => {
+  const { sync, db } = setup(t)
+  const before = (await sync(0)).body.epoch
+  renewEpoch(db, true)
+  const old = await sync(3, [{ collection: 'todos', id: 't1', ts: stamp(1), fields: { text: 'x' } }], before)
+  assert.equal(old.status, 400, 'told to start over, it would send its deletions and undo the backup')
+  assert.equal(old.body.error, 'update_needed')
+  const modern = await sync(3, [], before, 2)
+  assert.equal(modern.body.reset, true)
+  assert.equal(modern.body.discard, true)
+  assert.equal((await sync(0, [], null)).body.reset, false, 'a device that has never synced has nothing to start over')
 })
 
 test('events: a watcher hears the current revision, then each change', async (t) => {

@@ -37,7 +37,9 @@ Every screen reads from a copy of the data on the device (IndexedDB), so nothing
 - A delete always wins over an edit.
 - Open devices hear about changes over `GET /api/events` and sync within a moment.
 - On Android, queued changes are also sent in the background when the network returns, even if the app is closed.
-- If the server database is replaced, each device notices and sends its whole copy again.
+- If the server database is replaced, each device notices and sends its whole copy again. If it is a backup that was put back, each device takes the server's copy instead (see Backups).
+- A change the server will not take (an app newer than its server may send a field the server does not know) does not hold up the others. It stays on the device, the sync line in Settings says so with the server's reason, and it is tried again each time VOID is opened, or given up on from there.
+- A device sends at most 500 changes or about 400 KB in one request, and the rest in the next, so that no request is too large for the server or a proxy in front of it.
 
 ## How feeds work
 
@@ -116,7 +118,12 @@ A long press on the installed app's icon offers four shortcuts: Add task, Lists,
 
 Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.
 
-To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server notices that the database is a copy put back (it compares a token in the database with `void.token` beside it) and tells every device to start over against it. Todos changed on a device since that copy was made are sent up again; article lists are downloaded afresh.
+To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server sees that the database is a backup (each backup carries a mark saying so) and gives it a new name, so every device starts over against it:
+
+- **Put back over the database of a running VOID**, it wins. Each device drops its own copy and takes the backup's, so a list deleted since is back and a task edited since reads as it did. Only changes a device had made and not yet sent are kept. Whatever else happened after the backup is gone, as with any backup.
+- **Started in an empty folder**, as after the old disk was lost, it is filled in: each device sends everything it holds, so what the devices have that is newer than the backup is not lost with it. Deletions made since are part of that.
+
+The same filling in happens when the database has gone back in time some other way, such as a copy of the whole data folder put back, or a power cut that took its last writes: a device that has seen changes the database no longer holds makes it take a new name, and every device sends what it holds. To undo a mistake, use a file from `backups/`.
 
 ## Release
 
