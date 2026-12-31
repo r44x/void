@@ -26,6 +26,20 @@ export function positionAtEnd(sorted: Positioned[]): string {
 }
 
 /**
+ * The position for a new item that goes before all the others, and any writes the others need first.
+ * Usually there are none. If the first item's position is not a key this scheme can place something
+ * before, every item is given a fresh position, in the same order, behind the new one.
+ */
+export function planFirst(sorted: Positioned[]): { position: string; moves: Positioned[] } {
+  try {
+    return { position: generateKeyBetween(null, sorted[0]?.position ?? null), moves: [] }
+  } catch {
+    const fresh = generateNKeysBetween(null, null, sorted.length + 1)
+    return { position: fresh[0]!, moves: sorted.map((item, i) => ({ id: item.id, position: fresh[i + 1]! })) }
+  }
+}
+
+/**
  * The position writes needed to move `id` to `toIndex` in the sorted list.
  * Usually one write. If two neighbours share a position (two devices added items
  * at the same spot while offline) there is no room between them, and the whole

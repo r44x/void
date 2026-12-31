@@ -287,6 +287,8 @@ a {
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--rule);
   background: var(--bg);
+  /* Above a card of the Vision wall while it is dragged past. */
+  z-index: 10;
 }
 
 .tabs a {
@@ -1864,7 +1866,9 @@ button.refresh[aria-busy='true'] {
 .reader::-webkit-scrollbar,
 .picker::-webkit-scrollbar,
 .article-body pre::-webkit-scrollbar,
-.article-body table::-webkit-scrollbar {
+.article-body table::-webkit-scrollbar,
+.v-panel::-webkit-scrollbar,
+.vision textarea::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
@@ -1878,7 +1882,9 @@ button.refresh[aria-busy='true'] {
 .reader::-webkit-scrollbar-thumb,
 .picker::-webkit-scrollbar-thumb,
 .article-body pre::-webkit-scrollbar-thumb,
-.article-body table::-webkit-scrollbar-thumb {
+.article-body table::-webkit-scrollbar-thumb,
+.v-panel::-webkit-scrollbar-thumb,
+.vision textarea::-webkit-scrollbar-thumb {
   background: var(--rule);
 }
 
@@ -1892,7 +1898,9 @@ button.refresh[aria-busy='true'] {
   .reader,
   .picker,
   .article-body pre,
-  .article-body table {
+  .article-body table,
+  .v-panel,
+  .vision textarea {
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
   }
@@ -2384,4 +2392,727 @@ main.view-weather {
     position: sticky;
     margin-left: -12px;
   }
+}
+
+/* ---- vision: the wall of things to keep ---- */
+
+main.view-vision {
+  max-width: none;
+}
+
+.vision {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vision > * + * {
+  margin-top: 12px;
+}
+
+.vision > .v-filter {
+  margin-top: 0;
+}
+
+/* The way in: words, a web address, or files. */
+.v-add {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--row);
+  border-bottom: 1px solid var(--rule);
+}
+
+.v-add .mark {
+  min-width: 18px;
+  margin-top: calc((var(--row) - 18px) / 2);
+}
+
+.v-add:focus-within .mark {
+  color: var(--accent);
+}
+
+.v-add textarea {
+  flex: 1;
+  max-height: 40dvh;
+  padding: calc((var(--row) - 20px) / 2) 0;
+  overflow-y: auto;
+  /* Grows with what is typed, where the browser can; elsewhere it scrolls. */
+  field-sizing: content;
+}
+
+.v-add button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  color: var(--dim);
+}
+
+.v-add .v-add-go {
+  color: var(--accent);
+}
+
+/* What the wall shows: everything, one kind, or what carries the chosen tags. One line, which scrolls sideways when it is long. */
+.v-filter {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v-filter::-webkit-scrollbar {
+  display: none;
+}
+
+.v-filter button {
+  flex: none;
+  min-height: var(--row);
+  color: var(--dim);
+}
+
+.v-filter button[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.v-filter :focus-visible {
+  outline-offset: -2px;
+}
+
+/* Files on their way to the server. */
+.v-uploads li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row);
+  border-bottom: 1px solid var(--rule);
+}
+
+.v-up-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-up-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-uploads button {
+  flex: none;
+  min-height: var(--row);
+  color: var(--dim);
+}
+
+.v-up-line {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+}
+
+.v-up-line span,
+.v-seek-line span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+/* Every card is placed by the page (vision/Wall.tsx): the wall is only the room they stand in. */
+.wall {
+  position: relative;
+}
+
+.v-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* A press that stays is for the card's menu or for dragging it, not for selecting what is on it. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wall.settled .v-card {
+    transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .v-up-line span {
+    transition: transform 200ms linear;
+  }
+}
+
+/* The card being dragged follows the pointer at once, above the others. */
+.wall .v-card.dragged {
+  z-index: 5;
+  outline: 1px solid var(--accent);
+  background: var(--bg);
+  transition: none;
+  pointer-events: none;
+}
+
+/* The card whose menu is open stands above the dimmed page. */
+.v-card.lifted {
+  z-index: 31;
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  background: var(--bg);
+}
+
+.v-dragging,
+.v-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.v-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+}
+
+/* A card does not change colour under the pointer as a link does: its outline does. */
+.wall .v-face:hover,
+.wall .v-face button:hover {
+  color: var(--text);
+}
+
+.v-note,
+.v-link,
+.v-file,
+.v-track {
+  border: 1px solid var(--rule);
+}
+
+@media (hover: hover) {
+  .v-note:hover,
+  .v-link:hover,
+  .v-file:hover,
+  .v-track:hover {
+    border-color: var(--edge);
+  }
+}
+
+.wall :focus-visible {
+  outline-offset: -2px;
+}
+
+.v-pic {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--raised);
+  object-fit: cover;
+  object-position: top;
+}
+
+.v-note {
+  padding: 12px;
+  cursor: pointer;
+}
+
+/* A long note shows its first dozen lines, and opens in full. */
+.v-note p {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
+}
+
+.v-note a {
+  color: var(--accent);
+}
+
+.v-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.v-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* A link the server has not read yet, or could not: its bare address. */
+.v-address {
+  font-weight: 400;
+  word-break: break-all;
+}
+
+.v-meta,
+.v-about {
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: var(--small-line);
+  overflow-wrap: anywhere;
+}
+
+.v-about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.v-link .v-words {
+  padding: 12px;
+}
+
+.v-site {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.v-site span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.v-file > .icon {
+  margin-top: -1px;
+  color: var(--dim);
+}
+
+/* A video shows one frame of itself until it is played, in the same place. */
+.v-video video {
+  display: block;
+  width: 100%;
+  background: #000;
+}
+
+.v-blank {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px;
+  background: var(--raised);
+}
+
+.v-blank-name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* On a picture, whatever its colours: white on a dark patch. */
+.v-glyph,
+.v-length,
+.v-stop {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+
+.v-glyph {
+  bottom: 8px;
+  left: 8px;
+  width: 32px;
+  height: 32px;
+}
+
+.v-length {
+  right: 8px;
+  bottom: 8px;
+  padding: 0 6px;
+  font-size: var(--small);
+  line-height: 20px;
+}
+
+.wall .v-video .v-stop {
+  top: 0;
+  right: 0;
+  width: 36px;
+  height: 36px;
+  color: #fff;
+}
+
+.v-track-main {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.v-track-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 4px;
+}
+
+.v-play {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--edge);
+  color: var(--accent);
+}
+
+/* The line of a track: how far it is, and a press on it goes there. The line is thin, what takes the press is not. */
+.v-seek {
+  padding: 8px 12px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.v-seek[aria-disabled='true'] {
+  cursor: default;
+}
+
+.v-seek-line {
+  display: block;
+  height: 2px;
+  background: var(--rule);
+}
+
+.v-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 8px;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: var(--small-line);
+}
+
+/* ---- vision: an item's menu ---- */
+
+.v-panel-back {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.55);
+}
+
+/* Opened by the mouse, the menu is small and the page stays as it is. */
+.v-panel-back.clear {
+  background: none;
+}
+
+.v-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  max-height: 80dvh;
+  padding: 0 20px env(safe-area-inset-bottom);
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+  background: var(--raised);
+}
+
+.v-panel:focus {
+  outline: 0;
+}
+
+.v-panel > button,
+.v-panel > a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+}
+
+.v-panel > button .icon,
+.v-panel > a .icon,
+.v-tags-on > .icon {
+  color: var(--accent);
+}
+
+.v-panel > .warn .icon {
+  color: var(--warn);
+}
+
+.v-panel :focus-visible {
+  outline-offset: -2px;
+}
+
+.v-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  min-height: 52px;
+  border-top: 1px solid var(--rule);
+}
+
+.v-confirm span {
+  flex: 1 1 auto;
+}
+
+.v-confirm button {
+  min-height: 44px;
+}
+
+.v-tags {
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.v-tags-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.v-tags-on input {
+  flex: 1;
+  min-width: 96px;
+  height: 32px;
+}
+
+/* Tags other items carry, to press instead of typing. */
+.v-tags-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding-left: 30px;
+}
+
+.v-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.v-tag.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (min-width: 600px) {
+  /* With room to spare, a held finger gets a panel in the middle of the bottom edge. */
+  .v-panel {
+    right: auto;
+    left: 50%;
+    width: 400px;
+    margin-bottom: 24px;
+    border: 1px solid var(--rule);
+    transform: translateX(-50%);
+  }
+
+  .v-panel.at-point {
+    bottom: auto;
+    width: 320px;
+    max-height: calc(100dvh - 16px);
+    margin: 0;
+    padding: 0 16px;
+    border-color: var(--edge);
+    transform: none;
+  }
+
+  .v-panel.at-point > button,
+  .v-panel.at-point > a,
+  .v-panel.at-point .v-confirm {
+    min-height: 40px;
+  }
+
+  .v-panel.at-point .v-tag {
+    min-height: 28px;
+  }
+}
+
+/* ---- vision: a picture at full size ---- */
+
+.v-light {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.94);
+  color: #e8e6e1;
+  cursor: zoom-out;
+}
+
+.v-light[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.v-light .dim {
+  color: #8f8d88;
+}
+
+.v-light-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 8px 0 20px;
+  cursor: default;
+}
+
+.v-light-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-light-bar a,
+.v-light-bar button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+
+.v-light-bar :focus-visible {
+  outline-offset: -2px;
+}
+
+/* The small picture stands in, at the same size, until the original has come. */
+.v-light-pic {
+  flex: none;
+  max-width: 100vw;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  background: center / contain no-repeat;
+  object-fit: contain;
+}
+
+.v-light-pic.sized {
+  width: min(100vw, calc((100dvh - 48px) * var(--ratio)));
+  height: auto;
+  aspect-ratio: var(--ratio);
+}
+
+/* ---- vision: a note, open ---- */
+
+.v-note-edit[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.v-note-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px;
+}
+
+.v-note-edit textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 120px;
+  overflow-y: auto;
+  color: var(--body);
+  field-sizing: content;
+}
+
+.v-note-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  font-size: var(--small);
+}
+
+.v-note-edit .v-note-foot .action {
+  display: inline-block;
+  min-height: 36px;
+  border: 1px solid var(--rule);
+  color: var(--accent);
+  font-size: var(--size);
+}
+
+/* On a phone it comes down from the top, clear of the keyboard. */
+@media (max-width: 599px) {
+  .v-note-edit {
+    margin: 0 0 auto;
+    padding-top: env(safe-area-inset-top);
+    border-top: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+@media (min-width: 600px) {
+  .v-note-edit {
+    width: min(640px, 100vw - 48px);
+  }
+}
+
+/* Something is being dragged over the window from elsewhere. */
+.v-drop {
+  position: fixed;
+  inset: 8px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--accent);
+  pointer-events: none;
 }

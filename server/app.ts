@@ -3,6 +3,8 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { streamSSE } from 'hono/streaming'
+import { createReadStream } from 'node:fs'
+import { Readable } from 'node:stream'
 import type { ArticlesResponse, SyncResponse } from '../shared/protocol.ts'
 import type { Op } from '../shared/records.ts'
 import { MAX_OPS_PER_REQUEST, parseOp } from '../shared/schema.ts'
@@ -10,6 +12,7 @@ import type { Db } from './db.ts'
 import type { Picture } from './feeds/images.ts'
 import { FeedProblem, type FeedService } from './feeds/service.ts'
 import { applyOps, changesSince, currentRev, exportTodos, getEpoch, renewEpoch, serverWins } from './records.ts'
+import { VisionProblem, type Vision } from './vision/service.ts'
 
 export type ServerInfo = {
   version: string
@@ -21,6 +24,7 @@ export type AppOptions = {
   info: ServerInfo
   db: Db
   feeds: FeedService
+  vision: Vision
   /** Extra facts for the status screen, read fresh on every request. */
   health?: () => Record<string, unknown>
   /** Folder holding the built web app. Omitted in development, where Vite serves it. */
@@ -31,6 +35,27 @@ export type AppOptions = {
 
 const IMMUTABLE = 'public, max-age=31536000, immutable'
 const EVENTS_PATH = '/api/events'
+/** Answers that are sent as they are: a stream that must not be held back, and files that are compressed already or asked for in parts. */
+const UNCOMPRESSED = /^\/api\/(events$|vision\/(file|small|archive)\b)/
+
+/** The part of a file a request asks for, null when it asks for all of it, or 'none' when it asks for a part that is not there. */
+function rangeOf(header: string | undefined, size: number): { start: number; end: number } | null | 'none' {
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? '')
+  if (!asked || (asked[1] === '' && asked[2] === '')) return null
+  if (asked[1] === '') {
+    const last = Number(asked[2])
+    return last === 0 ? 'none' : { start: Math.max(0, size - last), end: size - 1 }
+  }
+  const start = Number(asked[1])
+  const end = asked[2] === '' ? size - 1 : Math.min(Number(asked[2]), size - 1)
+  return start >= size || end < start ? 'none' : { start, end }
+}
+
+/** The header that makes a browser save an answer under a name, whatever letters the name has. */
+function savedAs(name: string): string {
+  const plain = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name)}`
+}
 
 /**
  * What the page may load and talk to. Articles are other people's HTML; even after cleaning,
@@ -48,7 +73,7 @@ const PAGE_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 25_000 }: AppOptions) {
+export function createApp({ info, db, feeds, vision, health, staticRoot, pingEveryMs = 25_000 }: AppOptions) {
   const app = new Hono()
   /** Open event streams. Each is told when todos or articles change. */
   const watchers = new Set<(event: string, data: string) => void>()
@@ -61,9 +86,9 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     broadcast('rev', String(currentRev(db)))
   })
 
-  // The event stream must reach the device as it is written, so it is never compressed.
+  // The event stream must reach the device as it is written, so it is never compressed. Neither are Vision's files.
   const compressed = compress()
-  app.use(async (c, next) => (c.req.path === EVENTS_PATH ? next() : compressed(c, next)))
+  app.use(async (c, next) => (UNCOMPRESSED.test(c.req.path) ? next() : compressed(c, next)))
 
   // VOID has no login, so a request is trusted for where it comes from. Another website open in
   // the same browser must not be able to change anything here. A browser says when a request
@@ -158,6 +183,7 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
     for (const op of parsed) {
       if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
     }
+    vision.itemsDeleted(parsed.filter((op) => op.collection === 'vision' && op.deleted).map((op) => op.id))
     const answer: SyncResponse = { epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) }
     if (refused.length > 0) answer.refused = refused
     return c.json(answer)
@@ -270,7 +296,105 @@ export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 2
 
   app.get('/api/img/:signature/:address', async (c) => picture(await feeds.proxyImage(c.req.param('signature'), c.req.param('address')), c))
 
+  // --- vision: the files behind the wall --------------------------------------
+
+  const visionProblem = (c: Context, error: unknown) => {
+    if (!(error instanceof VisionProblem)) throw error
+    return c.json({ error: error.message, ...error.detail }, error.status as 400)
+  }
+
+  // A file arrives in pieces, each a request small enough for any proxy on the way (see UPLOAD_PIECE).
+  app.put('/api/vision/upload/:id', async (c) => {
+    noStore(c)
+    try {
+      return c.json({ have: await vision.addPiece(c.req.param('id'), Number(c.req.query('at') ?? 0), c.req.raw.body) })
+    } catch (error) {
+      return visionProblem(c, error)
+    }
+  })
+
+  app.post('/api/vision/upload/:id', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+    noStore(c)
+    const body = await readJson(c)
+    const { name, type, size } = body ?? {}
+    if (typeof name !== 'string' || (size !== undefined && typeof size !== 'number')) return c.json({ error: 'bad_request' }, 400)
+    try {
+      return c.json(await vision.finish(c.req.param('id'), name, typeof type === 'string' ? type : '', size))
+    } catch (error) {
+      return visionProblem(c, error)
+    }
+  })
+
+  // The picture of a video is taken by a device, which can play it; the server cannot.
+  app.put('/api/vision/small/:id', bodyLimit({ maxSize: 4 * 1024 * 1024 }), async (c) => {
+    noStore(c)
+    try {
+      return c.json(await vision.setSmall(c.req.param('id'), new Uint8Array(await c.req.arrayBuffer())))
+    } catch (error) {
+      return visionProblem(c, error)
+    }
+  })
+
+  app.post('/api/vision/link', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+    noStore(c)
+    const body = await readJson(c)
+    if (typeof body?.url !== 'string') return c.json({ error: 'bad_request' }, 400)
+    try {
+      return c.json(await vision.fetchLink(body.url))
+    } catch (error) {
+      return visionProblem(c, error)
+    }
+  })
+
+  /** Sends a file from the disk, whole or the part asked for: a player asks for a film in parts as it goes. */
+  const sendFile = (c: Context, found: { path: string; type: string; size: number }, headers: Record<string, string>) => {
+    const range = rangeOf(c.req.header('range'), found.size)
+    const common = {
+      'Content-Type': found.type,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': IMMUTABLE,
+      'X-Content-Type-Options': 'nosniff',
+      // Opened directly, a file is shown or played as what it is and can do nothing else.
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; img-src 'self'; sandbox",
+      ...headers,
+    }
+    if (range === 'none') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${found.size}` } })
+    const { start, end } = range ?? { start: 0, end: found.size - 1 }
+    const body = c.req.method === 'HEAD' || found.size === 0 ? null : (Readable.toWeb(createReadStream(found.path, { start, end })) as BodyInit)
+    return new Response(body, {
+      status: range ? 206 : 200,
+      headers: { ...common, 'Content-Length': String(end - start + 1), ...(range ? { 'Content-Range': `bytes ${start}-${end}/${found.size}` } : {}) },
+    })
+  }
+
+  app.get('/api/vision/file/:id', (c) => {
+    const found = vision.file(c.req.param('id'))
+    if (!found) return c.json({ error: 'not_found' }, 404)
+    // Only what a browser shows or plays is ever sent to be opened in place; anything else is saved.
+    const save = found.kind === 'file' || c.req.query('save') !== undefined
+    return sendFile(c, found, save ? { 'Content-Disposition': savedAs(found.name) } : {})
+  })
+
+  app.get('/api/vision/small/:id', (c) => {
+    const found = vision.small(c.req.param('id'))
+    // A video has no picture until a device has made one, so "none" is not an answer to keep.
+    if (!found) noStore(c)
+    return found ? sendFile(c, found, {}) : c.json({ error: 'not_found' }, 404)
+  })
+
+  app.get('/api/vision/archive.zip', (c) => {
+    noStore(c)
+    const { name, stream } = vision.archive()
+    return new Response(Readable.toWeb(Readable.from(stream)) as BodyInit, {
+      headers: { 'Content-Type': 'application/zip', 'Content-Disposition': savedAs(name), 'Cache-Control': 'no-store' },
+    })
+  })
+
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))
+
+  // An installed app receives what is shared to it at this address, and its own worker answers (see sw.ts).
+  // A browser with no worker yet ends up here: the wall opens, without what was shared.
+  app.post('/share', (c) => c.redirect('/vision', 303))
 
   if (staticRoot) {
     // Hashed build assets never change; everything else must be revalidated so updates land.

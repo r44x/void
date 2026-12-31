@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Icon } from '../icons.tsx'
+import { fileUrl, saveUrl, sizeWords, smallUrl, type Item } from './item.ts'
+
+/**
+ * A picture at its full size, over the whole window. The small picture shows at once and the
+ * original comes in over it; without the server the small one is all there is. The arrow keys
+ * step through the pictures of the wall.
+ */
+export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () => void; onStep: (by: -1 | 1) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  const small = item.small ? smallUrl(item.small) : ''
+  const noOriginal = failed === item.id
+  const known = item.w > 0 && item.h > 0
+  const style = { ...(known ? { '--ratio': item.w / item.h, maxWidth: item.w } : {}), backgroundImage: small ? `url(${small})` : undefined } as CSSProperties
+  return (
+    <dialog
+      ref={dialog}
+      className="v-light"
+      aria-label={item.name}
+      onClose={onClose}
+      onClick={(event) => {
+        if (!(event.target as Element).closest('a, button')) dialog.current?.close()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') onStep(-1)
+        else if (event.key === 'ArrowRight') onStep(1)
+      }}
+    >
+      <p className="v-light-bar">
+        <span className="v-light-name">
+          {item.name}
+          <span className="dim">
+            {known ? ` · ${item.w}×${item.h}` : ''} · {sizeWords(item.size)}
+            {noOriginal ? ' · the full size needs the server' : ''}
+          </span>
+        </span>
+        <a href={saveUrl(item.file)} download={item.name} aria-label="Download the original">
+          <Icon name="download" />
+        </a>
+        <button type="button" aria-label="Close" autoFocus onClick={() => dialog.current?.close()}>
+          <Icon name="close" />
+        </button>
+      </p>
+      <img
+        key={item.id}
+        className={known ? 'v-light-pic sized' : 'v-light-pic'}
+        src={noOriginal && small ? small : fileUrl(item.file)}
+        alt=""
+        draggable={false}
+        style={style}
+        onError={() => setFailed(item.id)}
+      />
+    </dialog>
+  )
+}

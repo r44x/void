@@ -106,8 +106,12 @@ export function cleanArticle(dirty: string, baseUrl: string, proxy: (imageUrl: s
   return { html, excerpt, firstImage }
 }
 
-function headElements(html: string, name: string): Element[] {
-  return DomUtils.getElementsByTagName(name, parseDocument(html.slice(0, 600_000)), true)
+/** A page's head is searched this far. Some sites put a megabyte of scripts before their title. */
+const HEAD_CHARS = 600_000
+const LONG_HEAD_CHARS = 2_500_000
+
+function headElements(html: string, name: string, chars = HEAD_CHARS): Element[] {
+  return DomUtils.getElementsByTagName(name, parseDocument(html.slice(0, chars)), true)
 }
 
 /** The feeds a web page advertises in its head, best first. */
@@ -123,15 +127,42 @@ export function findFeedLinks(html: string, pageUrl: string): string[] {
   return found.sort((a, b) => Number(/comment/i.test(a)) - Number(/comment/i.test(b)))
 }
 
+export type PagePreview = { title: string; about: string; by: string; image: string | null }
+
+/** What a web page says of itself for link previews: its title, a description, the site's name and a picture. */
+export function findPagePreview(html: string, pageUrl: string): PagePreview {
+  const document = parseDocument(html.slice(0, LONG_HEAD_CHARS))
+  const metas = DomUtils.getElementsByTagName('meta', document, true)
+  const meta = (...keys: string[]) => {
+    for (const key of keys) {
+      const found = metas.find((m) => (m.attribs.property ?? m.attribs.name)?.toLowerCase() === key)?.attribs.content
+      const text = found?.replace(/\s+/g, ' ').trim()
+      if (text) return text
+    }
+    return ''
+  }
+  const titleTag = DomUtils.getElementsByTagName('title', document, true)[0]
+  const title = meta('og:title', 'twitter:title') || (titleTag ? DomUtils.textContent(titleTag).replace(/\s+/g, ' ').trim() : '')
+  return {
+    title: title.slice(0, 300),
+    about: meta('og:description', 'description', 'twitter:description').slice(0, 500),
+    by: meta('og:site_name', 'application-name').slice(0, 100),
+    image: pageImage(metas, DomUtils.getElementsByTagName('link', document, true), pageUrl),
+  }
+}
+
 /** The picture a web page offers for link previews (og:image and its relatives). */
 export function findPageImage(html: string, pageUrl: string): string | null {
+  return pageImage(headElements(html, 'meta'), headElements(html, 'link'), pageUrl)
+}
+
+function pageImage(metas: Element[], links: Element[], pageUrl: string): string | null {
   const wanted = ['og:image:secure_url', 'og:image:url', 'og:image', 'twitter:image', 'twitter:image:src']
-  const metas = headElements(html, 'meta')
   for (const key of wanted) {
     const meta = metas.find((m) => (m.attribs.property ?? m.attribs.name)?.toLowerCase() === key)
     const url = absolute(meta?.attribs.content, pageUrl)
     if (url) return url
   }
-  const link = headElements(html, 'link').find((l) => l.attribs.rel === 'image_src')
+  const link = links.find((l) => l.attribs.rel === 'image_src')
   return absolute(link?.attribs.href, pageUrl)
 }

@@ -92,3 +92,44 @@ export type ArticlesResponse = {
   /** True when another page is waiting. */
   more: boolean
 }
+
+/** What Vision can keep as a file. Anything the browser cannot show or play is a plain "file". */
+export type VisionFileKind = 'image' | 'video' | 'audio' | 'file'
+
+/** A file the server keeps for Vision, as it answers once the file is whole. */
+export type VisionFile = {
+  id: string
+  kind: VisionFileKind
+  /** The content type the file is served with. */
+  type: string
+  name: string
+  size: number
+  /** The id under which /api/vision/small has a small picture for the card, or null: the picture itself made smaller, or a track's cover. */
+  small: string | null
+  /** The size of the picture, where the server could tell. */
+  w?: number
+  h?: number
+  /** A track's length in seconds, its title and its artist, where its tags say. */
+  secs?: number
+  title?: string
+  by?: string
+}
+
+/** The answer to POST /api/vision/link: what the address turned out to be. */
+export type VisionLink =
+  | { is: 'file'; file: VisionFile }
+  | {
+      is: 'page'
+      /** The address after redirects. */
+      url: string
+      title: string
+      about: string
+      by: string
+      /** The page's preview picture, as an id for /api/vision/small, with its size. */
+      small: string | null
+      w?: number
+      h?: number
+    }
+
+/** How much Vision keeps on the server, for the settings screen. */
+export type VisionUsage = { files: number; bytes: number }

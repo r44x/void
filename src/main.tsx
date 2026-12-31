@@ -28,6 +28,7 @@ import { showRememberedAppearance } from './appearanceStore.ts'
 import { startServiceWorker } from './pwa.ts'
 import { startFeeds } from './feeds/store.ts'
 import { startStore } from './sync/store.ts'
+import { startVision } from './vision/start.ts'
 
 showRememberedAppearance()
 startServiceWorker()
@@ -50,7 +51,10 @@ const root = createRoot(document.getElementById('root')!)
 
 // The data on this device is loaded before the first paint, so screens never flash empty.
 startStore()
-  .then(startFeeds)
+  .then(async (db) => {
+    await startFeeds(db)
+    startVision(db)
+  })
   .then(
     () =>
       root.render(

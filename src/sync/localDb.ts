@@ -11,16 +11,20 @@ export type ArticleMeta = Omit<ArticleInfo, 'html'>
  * The copy of VOID's data kept on this device (IndexedDB).
  * - records: every synced record (todos, places, read and saved marks), as last known here
  * - outbox: local writes the server has not confirmed yet, oldest first
- * - meta: small values such as the sync cursors and the list of feeds
+ * - meta: small values such as the sync cursors and the list of feeds; also, under keys of their own,
+ *   what another app shared to VOID and Vision has not taken in yet (see vision/inbox.ts)
  * - articles, bodies: the articles kept for offline reading
  */
 interface Schema extends DBSchema {
   records: { key: [string, string]; value: SyncRecord }
   outbox: { key: number; value: Op }
-  meta: { key: string; value: string | number }
+  meta: { key: string; value: string | number | Shared }
   articles: { key: number; value: ArticleMeta }
   bodies: { key: number; value: string }
 }
+
+/** Something another app shared to VOID: words (a title, text, an address, any of them), or a file. */
+export type Shared = { at: number; words?: { title?: string; text?: string; url?: string }; file?: Blob; name?: string }
 
 export type LocalDb = IDBPDatabase<Schema>
 

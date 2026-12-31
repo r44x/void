@@ -3,8 +3,8 @@ import { isIP } from 'node:net'
 import { Agent, fetch as pinnedFetch } from 'undici'
 
 /**
- * Outbound HTTP for the feed reader. Everything the server downloads goes through get(),
- * which caps the size and time of a download and, for addresses that come from feed
+ * Outbound HTTP. Everything the server downloads goes through open(), usually by way of get(),
+ * which caps the size and time of a download and, for addresses that come from feed or page
  * content rather than from the user, refuses to talk to machines on the home network.
  */
 
@@ -86,15 +86,27 @@ export type GetOptions = {
   until?: string
 }
 
-export type GetResult = {
+type Answer = {
   status: number
   url: string
   headers: Headers
-  body: Uint8Array
   /** True when the answer came from a machine on the home network. */
   private: boolean
   /** Where the address has moved for good: set when every redirect on the way said it was permanent. */
   movedTo: string | null
+}
+
+export type GetResult = Answer & { body: Uint8Array }
+
+/** An answer whose body has not been read yet. Whoever opened it reads the body or cancels it. */
+export type Opened = Answer & {
+  body: ReadableStream<Uint8Array> | null
+  /** Replaces the time limit: the rest of the download gets this long from now. */
+  allow(ms: number): void
+  /** Stops the download and its clock. Safe to call more than once, and after the body was read. */
+  cancel(): void
+  /** Turns whatever went wrong while reading the body into a FetchError. */
+  explain(error: unknown): FetchError
 }
 
 const USER_AGENT = 'VOID/1 (personal feed reader)'
@@ -125,9 +137,9 @@ async function resolve(net: Net, url: URL): Promise<string[]> {
   return addresses
 }
 
-async function readCapped(res: Response, maxBytes: number, until?: string): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array()
-  const reader = res.body.getReader()
+async function readCapped(stream: ReadableStream<Uint8Array> | null, maxBytes: number, until?: string): Promise<Uint8Array> {
+  if (!stream) return new Uint8Array()
+  const reader = stream.getReader()
   const chunks: Uint8Array[] = []
   const marker = until?.toLowerCase()
   const latin1 = new TextDecoder('latin1')
@@ -161,14 +173,33 @@ async function readCapped(res: Response, maxBytes: number, until?: string): Prom
   return body
 }
 
-/** Downloads a URL, following redirects by hand so every hop is checked. */
-export async function get(net: Net, address: string, options: GetOptions): Promise<GetResult> {
-  const signal = AbortSignal.timeout(options.timeoutMs ?? 20_000)
+/** Asks for a URL, following redirects by hand so every hop is checked, and stops once the answer's headers are in. */
+export async function open(net: Net, address: string, options: Omit<GetOptions, 'maxBytes' | 'until'>): Promise<Opened> {
+  const stop = new AbortController()
+  const { signal } = stop
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const allow = (ms: number) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => stop.abort(new DOMException('took too long', 'TimeoutError')), ms)
+    timer.unref?.()
+  }
+  const cancel = () => {
+    clearTimeout(timer)
+    stop.abort(new DOMException('cancelled', 'AbortError'))
+  }
+  allow(options.timeoutMs ?? 20_000)
   let url: URL
   try {
     url = new URL(address)
   } catch {
+    clearTimeout(timer)
     throw new FetchError('that is not a web address')
+  }
+  const explain = (error: unknown): FetchError => {
+    if (error instanceof FetchError) return error
+    const name = error instanceof Error ? error.name : ''
+    if (name === 'TimeoutError' || name === 'AbortError') return new FetchError(`${url.hostname} took too long to answer`, true)
+    return new FetchError(`could not reach ${url.hostname}`, true)
   }
   try {
     let privateAllowed = options.allowPrivate === true
@@ -198,17 +229,30 @@ export async function get(net: Net, address: string, options: GetOptions): Promi
         status: res.status,
         url: url.href,
         headers: res.headers,
-        body: await readCapped(res, options.maxBytes, options.until),
+        body: res.body as ReadableStream<Uint8Array> | null,
         private: isPrivate,
         movedTo: moved && forGood ? url.href : null,
+        allow,
+        cancel,
+        explain,
       }
     }
     throw new FetchError('too many redirects')
   } catch (error) {
-    if (error instanceof FetchError) throw error
-    const name = error instanceof Error ? error.name : ''
-    if (name === 'TimeoutError' || name === 'AbortError') throw new FetchError(`${url.hostname} took too long to answer`, true)
-    throw new FetchError(`could not reach ${url.hostname}`, true)
+    clearTimeout(timer)
+    throw explain(error)
+  }
+}
+
+/** Downloads a URL into memory, up to a size. */
+export async function get(net: Net, address: string, options: GetOptions): Promise<GetResult> {
+  const { body: stream, allow: _allow, cancel, explain, ...answer } = await open(net, address, options)
+  try {
+    return { ...answer, body: await readCapped(stream, options.maxBytes, options.until) }
+  } catch (error) {
+    throw explain(error)
+  } finally {
+    cancel()
   }
 }
 

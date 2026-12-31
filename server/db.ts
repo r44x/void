@@ -69,6 +69,20 @@ export function openDb(dataDir: string): Db {
   addFeedColumn('every_ms', 'INTEGER')
   db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
   db.exec('CREATE INDEX IF NOT EXISTS articles_newest ON articles (published_at, id)')
+  // The files Vision keeps, which live in <data>/vision under their id. A "preview" is a link's picture:
+  // only its small version exists. `facts` is what the server read from the file (see VisionFile), as JSON.
+  db.exec(`CREATE TABLE IF NOT EXISTS vision_files (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    type TEXT NOT NULL,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    crc INTEGER NOT NULL,
+    small_type TEXT,
+    small_size INTEGER NOT NULL DEFAULT 0,
+    facts TEXT NOT NULL DEFAULT '{}',
+    added_at INTEGER NOT NULL
+  ) STRICT`)
   clearRetired(db, dataDir)
   // The epoch names this database. Devices use it to notice a replaced database.
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())

@@ -23,7 +23,7 @@ export default defineConfig({
         id: '/',
         name: 'VOID',
         short_name: 'VOID',
-        description: 'Weather, feeds and task lists on your own server.',
+        description: 'Weather, feeds, task lists and a wall of things to keep, on your own server.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -34,6 +34,14 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // Lets other apps share to VOID: pictures, files, links and text land on the Vision wall. The service
+        // worker answers this address (src/sw.ts); the field names here are the ones it reads.
+        share_target: {
+          action: '/share',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['*/*'] }] },
+        },
         // What a long press on the installed app's icon offers. Their pictures come from scripts/make-shortcut-icons.mjs.
         shortcuts: [
           { name: 'Add task', url: '/lists?add', icons: [{ src: 'shortcut-add.png', sizes: '192x192', type: 'image/png' }] },

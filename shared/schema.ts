@@ -15,6 +15,36 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   articleState: { read: 'boolean', saved: 'boolean' },
   /** Places to show the weather for. */
   places: { name: 'string', region: 'string', latitude: 'number', longitude: 'number', position: 'string' },
+  /**
+   * A thing on the Vision wall. `kind` is note, link, image, video, audio or file.
+   * - a note has `text`
+   * - a link has `url` and, once the server has read the page (`fetched` is then "yes", or "failed"),
+   *   `title`, `about` (its description) and `by` (the site's name)
+   * - a kept file has `file` (its id on the server), `name`, `type`, `size`, for a track `title`,
+   *   `by` (the artist) and `secs`, and `url` when it was fetched from a link
+   * `small` is the id of the small picture shown on the card (see /api/vision/small), `w` and `h` the size
+   * of the picture or video. `tags` holds the tags, one per line.
+   */
+  vision: {
+    kind: 'string',
+    position: 'string',
+    text: 'string',
+    url: 'string',
+    title: 'string',
+    by: 'string',
+    about: 'string',
+    tags: 'string',
+    file: 'string',
+    name: 'string',
+    type: 'string',
+    size: 'number',
+    small: 'string',
+    w: 'number',
+    h: 'number',
+    secs: 'number',
+    fetched: 'string',
+    addedAt: 'number',
+  },
 }
 
 /**
@@ -35,6 +65,8 @@ export const RETIRED = {
 export const SERVER_SCOPED = new Set(['articleState'])
 
 export const MAX_TEXT = 2000
+/** Fields that may be longer than MAX_TEXT, as "collection.field". */
+export const LONG_TEXT: Record<string, number> = { 'vision.text': 20_000 }
 export const MAX_OPS_PER_REQUEST = 500
 /**
  * A device sends no more than about this much in one request, and the rest in the next. The server and
@@ -62,7 +94,7 @@ export function parseOp(input: unknown): Op | string {
       const type = allowed[name]
       if (!type) return `unknown field ${name}`
       if (typeof value !== type) return `field ${name} must be a ${type}`
-      if (typeof value === 'string' && value.length > MAX_TEXT) return `field ${name} is too long`
+      if (typeof value === 'string' && value.length > (LONG_TEXT[`${collection}.${name}`] ?? MAX_TEXT)) return `field ${name} is too long`
       if (typeof value === 'number' && !Number.isFinite(value)) return `field ${name} must be a finite number`
       clean[name] = value as string | boolean | number
     }

@@ -10,7 +10,8 @@ type Sharp = (typeof import('sharp'))['default']
 
 let loading: Promise<Sharp | null> | undefined
 
-function loadSharp(): Promise<Sharp | null> {
+/** The image library, or null on a machine where it cannot load. */
+export function loadSharp(): Promise<Sharp | null> {
   if (!loading) {
     loading = import('sharp').then(
       (module) => module.default,

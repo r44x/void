@@ -55,6 +55,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
+/** Lets code outside the screens hear of every change to the data or to the state of syncing. Returns how to stop. */
+export function onStoreChange(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
 function setStatus(next: Partial<SyncStatus>) {
   status = { ...status, ...next }
   for (const listener of listeners) listener()

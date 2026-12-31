@@ -11,15 +11,17 @@ import { FeedsView } from './views/FeedsView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
 import { TodosView } from './views/TodosView.tsx'
+import { VisionView } from './views/VisionView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
 import { Steady } from './views/parts.tsx'
 
-type View = 'home' | 'feeds' | 'lists' | 'weather' | 'settings'
+type View = 'home' | 'feeds' | 'lists' | 'vision' | 'weather' | 'settings'
 
 const TABS: { id: View; path: string; label: string; icon: IconName }[] = [
   { id: 'home', path: '/', label: 'home', icon: 'home' },
   { id: 'feeds', path: '/feeds', label: 'feeds', icon: 'feeds' },
   { id: 'lists', path: '/lists', label: 'lists', icon: 'lists' },
+  { id: 'vision', path: '/vision', label: 'vision', icon: 'vision' },
 ]
 
 function viewFromPath(path: string): View {
@@ -28,7 +30,7 @@ function viewFromPath(path: string): View {
   if (first === 'status') return 'settings'
   // The lists lived at /todos once; App sends those addresses on to /lists.
   if (first === 'todos') return 'lists'
-  return first === 'feeds' || first === 'lists' || first === 'weather' || first === 'settings' ? first : 'home'
+  return first === 'feeds' || first === 'lists' || first === 'vision' || first === 'weather' || first === 'settings' ? first : 'home'
 }
 
 /** The day and the time, in the top bar. */
@@ -70,7 +72,7 @@ export function App() {
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
   const openTasks = useOpenTaskCount()
-  const waiting = { home: 0, feeds: unread, lists: openTasks, weather: 0, settings: 0 } satisfies Record<View, number>
+  const waiting = { home: 0, feeds: unread, lists: openTasks, vision: 0, weather: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
     <Link key={id} to={to} aria-current={view === id || (id === 'home' && view === 'weather') ? 'page' : undefined}>
@@ -104,10 +106,11 @@ export function App() {
         </Link>
       </header>
 
-      <main className={view === 'settings' || view === 'weather' ? `view-${view} scroll-page` : `view-${view}`}>
+      <main className={view === 'settings' || view === 'weather' || view === 'vision' ? `view-${view} scroll-page` : `view-${view}`}>
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'lists' && <TodosView listId={path.split('/')[2]} />}
+        {view === 'vision' && <VisionView />}
         {view === 'weather' && <WeatherView />}
         {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}
       </main>

@@ -5,7 +5,8 @@ import { ExpirationPlugin } from 'workbox-expiration'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { CacheFirst } from 'workbox-strategies'
 import { syncAll } from './sync/engine.ts'
-import { openLocalDb } from './sync/localDb.ts'
+import { openLocalDb, type Shared } from './sync/localDb.ts'
+import { putShared } from './vision/inbox.ts'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -45,6 +46,47 @@ registerRoute(
     cacheName: 'void-images',
     plugins: [new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true })],
   }),
+)
+
+// The small pictures of the Vision wall. The page fills and trims this cache itself (vision/smalls.ts).
+registerRoute(({ url }) => url.pathname.startsWith('/api/vision/small/'), new CacheFirst({ cacheName: 'void-vision' }))
+
+/**
+ * What another app shares to VOID arrives as a form posted to /share (see share_target in vite.config.ts).
+ * It is put down on the device, and VOID opens on the wall, where the page picks it up (vision/start.ts).
+ * This works offline too: the words go on the wall at once, the files when the server is next in reach.
+ */
+registerRoute(
+  ({ url }) => url.pathname === '/share',
+  async ({ request }) => {
+    try {
+      const form = await request.formData()
+      const word = (name: string) => {
+        const value = form.get(name)
+        return typeof value === 'string' && value.trim() ? value : undefined
+      }
+      const at = Date.now()
+      const shared: Shared[] = []
+      for (const file of form.getAll('files')) {
+        if (file instanceof File && file.size > 0) shared.push({ at, file, name: file.name })
+      }
+      const words = { title: word('title'), text: word('text'), url: word('url') }
+      // A file often comes with its name again as a title, which is not a note anybody wrote.
+      if (words.url || words.text || (words.title && shared.length === 0)) shared.push({ at, words })
+      if (shared.length > 0) {
+        const db = await openLocalDb()
+        try {
+          await putShared(db, shared)
+        } finally {
+          db.close()
+        }
+      }
+    } catch (error) {
+      console.error('VOID could not keep what was shared', error)
+    }
+    return Response.redirect('/vision', 303)
+  },
+  'POST',
 )
 
 /**

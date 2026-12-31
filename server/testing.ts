@@ -6,6 +6,7 @@ import { createApp } from './app.ts'
 import { openDb } from './db.ts'
 import { createFeedService } from './feeds/service.ts'
 import type { Net } from './net.ts'
+import { createVision } from './vision/service.ts'
 
 /** Helpers shared by the test files. Nothing here runs in the real server. */
 
@@ -35,12 +36,13 @@ export function testServer(t: TestContext, options: { net?: Net; now?: () => num
   const db = openDb(dir)
   // No pause between requests to one site, and no spreading of feeds in time, unless a test asks: tests must be quick and exact.
   const feeds = createFeedService({ db, dataDir: dir, net: options.net ?? fakeNet().net, now: options.now, hostGapMs: options.hostGapMs ?? 0, random: () => 0 })
-  const app = createApp({ info: testInfo, db, feeds, pingEveryMs: 20 })
+  const vision = createVision({ db, dataDir: dir, net: options.net ?? fakeNet().net, now: options.now })
+  const app = createApp({ info: testInfo, db, feeds, vision, pingEveryMs: 20 })
   // The database must be closed before its folder can be removed.
   t.after(() => {
     feeds.stop()
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  return { dir, db, feeds, app }
+  return { dir, db, feeds, vision, app }
 }
