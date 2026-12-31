@@ -27,12 +27,6 @@ export const formatSeconds = (at: number | Date): string => secondsFormat.format
 /** "Mon 28 Dec, 13:48" */
 export const formatDayTime = (at: number | Date): string => `${formatDay(at)}, ${formatTime(at)}`
 
-/** "28 Dec", with the year when it is not this one: "28 Dec 2025". */
-export function formatDate(at: number, now: number): string {
-  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear()
-  return (sameYear ? shortDayFormat : shortDayYearFormat).format(at)
-}
-
 /** How long ago, as briefly as possible: "now", "12m", "3h", "2d", then the date. */
 export function formatAge(at: number, now: number): string {
   const age = now - at
@@ -40,7 +34,8 @@ export function formatAge(at: number, now: number): string {
   if (age < HOUR) return `${Math.floor(age / MINUTE)}m`
   if (age < DAY) return `${Math.floor(age / HOUR)}h`
   if (age < 7 * DAY) return `${Math.floor(age / DAY)}d`
-  return formatDate(at, now)
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear()
+  return (sameYear ? shortDayFormat : shortDayYearFormat).format(at)
 }
 
 /** "just now", "12 min ago", "3 h ago", or the day and time. For "as of" lines. */

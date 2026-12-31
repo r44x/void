@@ -38,10 +38,6 @@ registerRoute(
   }),
 )
 
-// The posters of Culture. A poster's address changes when the picture does, and the page fills and trims
-// this cache itself (culture.ts), so every film and book on the shelves has its picture offline.
-registerRoute(({ url }) => url.pathname.startsWith('/api/culture/picture/'), new CacheFirst({ cacheName: 'void-posters' }))
-
 // Pictures inside articles are kept once seen, up to a limit.
 registerRoute(
   ({ url }) => url.pathname.startsWith('/api/img/'),

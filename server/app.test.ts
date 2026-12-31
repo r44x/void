@@ -19,7 +19,7 @@ function tempDir(t: TestContext, prefix: string) {
 }
 
 function setup(t: TestContext) {
-  const { app, db, dir, feeds, culture } = testServer(t)
+  const { app, db, dir, feeds } = testServer(t)
   // `v` is the version of the exchange the device speaks; an app from before versions sends none.
   const sync = async (since: number, ops: Op[] = [], epoch: string | null = null, v?: number) => {
     const res = await app.request('/api/sync', {
@@ -29,7 +29,7 @@ function setup(t: TestContext) {
     })
     return { status: res.status, body: (await res.json()) as SyncResponse & { error?: string } }
   }
-  return { app, db, dir, feeds, culture, sync }
+  return { app, db, dir, feeds, sync }
 }
 
 test('boot count survives closing and reopening the data folder', (t) => {
@@ -60,12 +60,12 @@ test('unknown api paths are 404 JSON, not the web app', async (t) => {
 })
 
 test('static files: hashed assets are immutable, the page and other screens are revalidated', async (t) => {
-  const { db, feeds, culture } = setup(t)
+  const { db, feeds } = setup(t)
   const dir = tempDir(t, 'void-static-')
   mkdirSync(join(dir, 'assets'))
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>VOID</title>')
   writeFileSync(join(dir, 'assets', 'app-abc123.js'), 'console.log(1)')
-  const app = createApp({ info, db, feeds, culture, staticRoot: dir })
+  const app = createApp({ info, db, feeds, staticRoot: dir })
 
   const asset = await app.request('/assets/app-abc123.js')
   assert.equal(asset.status, 200)

@@ -3,11 +3,9 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { streamSSE } from 'hono/streaming'
-import { MAX_QUERY, SHELVES, type Shelf } from '../shared/culture.ts'
 import type { ArticlesResponse, SyncResponse } from '../shared/protocol.ts'
 import type { Op } from '../shared/records.ts'
 import { MAX_OPS_PER_REQUEST, parseOp } from '../shared/schema.ts'
-import type { CultureService } from './culture/service.ts'
 import type { Db } from './db.ts'
 import type { Picture } from './feeds/images.ts'
 import { FeedProblem, type FeedService } from './feeds/service.ts'
@@ -23,7 +21,6 @@ export type AppOptions = {
   info: ServerInfo
   db: Db
   feeds: FeedService
-  culture: CultureService
   /** Extra facts for the status screen, read fresh on every request. */
   health?: () => Record<string, unknown>
   /** Folder holding the built web app. Omitted in development, where Vite serves it. */
@@ -51,7 +48,7 @@ const PAGE_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-export function createApp({ info, db, feeds, culture, health, staticRoot, pingEveryMs = 25_000 }: AppOptions) {
+export function createApp({ info, db, feeds, health, staticRoot, pingEveryMs = 25_000 }: AppOptions) {
   const app = new Hono()
   /** Open event streams. Each is told when todos or articles change. */
   const watchers = new Set<(event: string, data: string) => void>()
@@ -63,9 +60,6 @@ export function createApp({ info, db, feeds, culture, health, staticRoot, pingEv
     // Articles that come back into the newest 500 bring their read and saved marks with them, which are records.
     broadcast('rev', String(currentRev(db)))
   })
-
-  // What the server fills in on a culture item is a change to a record like any other.
-  culture.subscribe(() => broadcast('rev', String(currentRev(db))))
 
   // The event stream must reach the device as it is written, so it is never compressed.
   const compressed = compress()
@@ -164,8 +158,6 @@ export function createApp({ info, db, feeds, culture, health, staticRoot, pingEv
     for (const op of parsed) {
       if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
     }
-    // An item added, or matched by hand, may need looking up at its source.
-    if (changed && parsed.some((op) => op.collection === 'culture')) culture.wake()
     const answer: SyncResponse = { epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) }
     if (refused.length > 0) answer.refused = refused
     return c.json(answer)
@@ -277,40 +269,6 @@ export function createApp({ info, db, feeds, culture, health, staticRoot, pingEv
   })
 
   app.get('/api/img/:signature/:address', async (c) => picture(await feeds.proxyImage(c.req.param('signature'), c.req.param('address')), c))
-
-  // --- culture: films, series and books ---------------------------------------------
-
-  app.get('/api/culture/search', async (c) => {
-    noStore(c)
-    const shelf = c.req.query('shelf') as Shelf
-    const query = c.req.query('q') ?? ''
-    if (!SHELVES.includes(shelf) || query.length > MAX_QUERY * 2) return c.json({ error: 'bad_request' }, 400)
-    return c.json(await culture.search(shelf, query))
-  })
-
-  app.get('/api/culture/preview/:signature/:address', async (c) => picture(await culture.preview(c.req.param('signature'), c.req.param('address')), c))
-
-  // The second part of the address changes when the picture does, so an answer can be kept for good.
-  app.get('/api/culture/picture/:id/:version', (c) => picture(culture.picture(c.req.param('id')), c))
-
-  app.get('/api/culture/key', (c) => {
-    noStore(c)
-    return c.json(culture.keyState())
-  })
-
-  app.post('/api/culture/key', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
-    noStore(c)
-    const body = await readJson(c)
-    if (typeof body?.tmdb !== 'string') return c.json({ error: 'bad_request' }, 400)
-    const outcome = await culture.setKey(body.tmdb)
-    return outcome.ok ? c.json(outcome.key) : c.json({ error: outcome.error }, 400)
-  })
-
-  app.get('/api/export/culture.json', (c) => {
-    noStore(c)
-    c.header('Content-Disposition', 'attachment; filename="void-culture.json"')
-    return c.json(culture.exportCulture())
-  })
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))
 

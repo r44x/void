@@ -68,13 +68,6 @@ export function openDb(dataDir: string): Db {
   addFeedColumn('every_ms', 'INTEGER')
   db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
   db.exec('CREATE INDEX IF NOT EXISTS articles_newest ON articles (published_at, id)')
-  // What the server remembers about its own work on a culture item (a synced record): when it last
-  // looked for a typed title, and when it last fetched the item's details from its source.
-  db.exec(`CREATE TABLE IF NOT EXISTS culture_work (
-    id TEXT PRIMARY KEY,
-    tried_at INTEGER NOT NULL DEFAULT 0,
-    fetched_at INTEGER NOT NULL DEFAULT 0
-  ) STRICT`)
   // The epoch names this database. Devices use it to notice a replaced database.
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')`).run()

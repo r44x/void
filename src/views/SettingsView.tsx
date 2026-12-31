@@ -1,7 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FEED_LAYOUTS, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
-import { CultureSettings } from './CultureSettings.tsx'
 import { Steady } from './parts.tsx'
 import { StatusSections } from './StatusSections.tsx'
 
@@ -26,13 +25,13 @@ function Choice({ chosen, onChoose, children }: { chosen: boolean; onChoose: () 
 
 /**
  * How VOID looks, where every change shows at once, here and on the other devices; then the state of this device and the server.
- * `part` opens the screen further down: at "status", that second part, or at "culture", where the TMDB key goes.
+ * `toStatus` opens the screen at that second part.
  */
-export function SettingsView({ part }: { part?: string }) {
+export function SettingsView({ toStatus = false }: { toStatus?: boolean }) {
   const appearance = useAppearance()
   useEffect(() => {
-    if (part === 'status' || part === 'culture') document.getElementById(part)?.scrollIntoView()
-  }, [part])
+    if (toStatus) document.getElementById('status')?.scrollIntoView()
+  }, [toStatus])
   const isDefault = (Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[]).every((key) => appearance[key] === DEFAULT_APPEARANCE[key])
 
   return (
@@ -88,15 +87,8 @@ export function SettingsView({ part }: { part?: string }) {
               </Choice>
             ))}
           </Row>
-          <Row label="films and books">
-            {FEED_LAYOUTS.map((cultureLayout) => (
-              <Choice key={cultureLayout} chosen={appearance.cultureLayout === cultureLayout} onChoose={() => changeAppearance({ cultureLayout })}>
-                {cultureLayout}
-              </Choice>
-            ))}
-          </Row>
         </dl>
-        <p className="dim hint">Cards show each article in Feeds with a large picture and the start of its text, and each film or book in Culture by its poster.</p>
+        <p className="dim hint">Cards show each article in Feeds with a large picture and the start of its text.</p>
       </section>
 
       <section>
@@ -124,8 +116,6 @@ export function SettingsView({ part }: { part?: string }) {
         </div>
         <p className="dim hint">These choices are kept with your lists and feeds, so every device follows them.</p>
       </section>
-
-      <CultureSettings />
 
       <StatusSections />
     </>

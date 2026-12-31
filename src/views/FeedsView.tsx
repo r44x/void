@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import type { FeedInfo } from '../../shared/protocol.ts'
 import { FEED_LAYOUTS } from '../appearance.ts'
 import { changeAppearance, useAppearance } from '../appearanceStore.ts'
@@ -8,13 +8,12 @@ import { setRead, setSaved, useMarks } from '../feeds/marks.ts'
 import { checkFeedsNow, loadBody, useArticles, useFeeds, useFeedsStatus } from '../feeds/store.ts'
 import { cardUrl, thumbUrl } from '../feeds/thumbs.ts'
 import { formatAge, formatDayTime } from '../format.ts'
-import { useHeld } from '../hold.ts'
 import { useMediaQuery, useNow, useStoredChoice } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Link, navigate, useQuery } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { ManageFeeds } from './ManageFeeds.tsx'
-import { Sheet, Steady } from './parts.tsx'
+import { Steady } from './parts.tsx'
 
 type Mode = 'unread' | 'all' | 'saved'
 const SHOWN = ['unread', 'all'] as const
@@ -66,8 +65,70 @@ function useFeedCheck(): { busy: boolean; note: CheckNote | null; run: () => voi
   return { busy, note, run }
 }
 
+/** How long a finger rests on an article before its menu opens. */
+const HOLD = 450
+/** A finger that has moved this far is scrolling, not holding. */
+const HOLD_SLACK = 10
+
 const articleUnder = (target: EventTarget): number | null =>
   Number((target as Element).closest?.<HTMLElement>('[data-article]')?.dataset.article) || null
+
+/**
+ * A finger held on an article asks for its menu. The handlers go on the list, not on each article.
+ * The browser's own long-press (the link menu, or dragging the link away) is turned off for fingers
+ * only: a mouse keeps its right-click menu.
+ */
+function useHeldArticle(onHeld: (id: number) => void) {
+  const hold = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const finger = useRef(false)
+  const held = useRef(false)
+  const letGo = () => {
+    if (hold.current) clearTimeout(hold.current.timer)
+    hold.current = null
+  }
+  useEffect(() => letGo, [])
+  const open = (id: number) => {
+    letGo()
+    if (held.current) return
+    held.current = true
+    // A short buzz where the device has one. The browser refuses it before the first tap on the page, so it is not asked then.
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8)
+    onHeld(id)
+  }
+  return {
+    onPointerDown(event: PointerEvent) {
+      letGo()
+      held.current = false
+      finger.current = event.pointerType !== 'mouse'
+      const id = finger.current && event.isPrimary ? articleUnder(event.target) : null
+      if (id) hold.current = { x: event.clientX, y: event.clientY, timer: setTimeout(() => open(id), HOLD) }
+    },
+    onPointerMove(event: PointerEvent) {
+      const start = hold.current
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > HOLD_SLACK) letGo()
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    // Where the browser has a long-press of its own, this is how it announces it.
+    onContextMenu(event: MouseEvent) {
+      const id = finger.current ? articleUnder(event.target) : null
+      if (!id) return
+      event.preventDefault()
+      open(id)
+    },
+    onDragStart(event: SyntheticEvent) {
+      if (finger.current) event.preventDefault()
+    },
+    // Lifting the finger afterwards must not open the article as well.
+    onClickCapture(event: MouseEvent) {
+      const afterHold = held.current && event.detail !== 0
+      held.current = false
+      if (!afterHold) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+  }
+}
 
 function Stream({ saved }: { saved: boolean }) {
   const query = useQuery()
@@ -191,7 +252,7 @@ function Stream({ saved }: { saved: boolean }) {
   }, [openId, wide])
 
   const [menuId, setMenuId] = useState<number | null>(null)
-  const heldHandlers = useHeld(articleUnder, setMenuId)
+  const heldHandlers = useHeldArticle(setMenuId)
   const menuArticle = menuId ? listed.find((article) => article.id === menuId) : undefined
   // Marked from its menu an article stays where it is, dimmed, like one that was opened: a slip can be taken back on the spot.
   const keep = (id: number) => setKept((before) => ({ scope, ids: new Set(before.scope === scope ? before.ids : NO_IDS).add(id) }))
@@ -455,26 +516,54 @@ const Card = memo(function Card({ article, feedTitle, read, saved, selected, hre
   )
 })
 
-/** What a held finger brings up: the two marks an article can carry, without opening it. */
+/**
+ * What a held finger brings up: the two marks an article can carry, without opening it.
+ * A sheet at the foot of a phone's screen; a tap beside it, or going back, puts it away.
+ */
 function ArticleMenu(props: { article: ArticleMeta; feedTitle: string; mark: Mark | undefined; onChange: () => void; onClose: () => void }) {
   const { article, feedTitle, mark, onChange, onClose } = props
-  const read = mark?.read === true
-  const saved = mark?.saved === true
-  const then = (act: () => void) => () => {
+  const dialog = useRef<HTMLDialogElement>(null)
+  // The finger that opened the sheet is still down. Lifting it must not count as a tap on whatever
+  // the sheet has put under it, so a tap only counts once it has begun on the sheet.
+  const begun = useRef(false)
+  const meant = (event: MouseEvent) => begun.current || event.detail === 0
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  const choose = (event: MouseEvent, act: () => void) => {
+    if (!meant(event)) return
     act()
     onChange()
+    onClose()
   }
+  const read = mark?.read === true
+  const saved = mark?.saved === true
   return (
-    <Sheet
-      label="This article"
-      title={article.title}
-      sub={feedTitle}
+    <dialog
+      ref={dialog}
+      className="sheet"
+      aria-label="This article"
       onClose={onClose}
-      actions={[
-        { icon: read ? 'unread' : 'read', label: read ? 'mark unread' : 'mark read', act: then(() => setRead([article.id], !read)) },
-        { icon: 'bookmark', label: saved ? 'remove from saved' : 'save for later', act: then(() => setSaved(article.id, !saved)) },
-      ]}
-    />
+      onPointerDown={() => (begun.current = true)}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && meant(event)) onClose()
+      }}
+    >
+      <div className="sheet-body">
+        <p className="sheet-title">
+          <span>{article.title}</span>
+          {feedTitle && <span className="dim">{feedTitle}</span>}
+        </p>
+        <button type="button" onClick={(event) => choose(event, () => setRead([article.id], !read))}>
+          <Icon name={read ? 'unread' : 'read'} />
+          {read ? 'mark unread' : 'mark read'}
+        </button>
+        <button type="button" onClick={(event) => choose(event, () => setSaved(article.id, !saved))}>
+          <Icon name="bookmark" />
+          {saved ? 'remove from saved' : 'save for later'}
+        </button>
+      </div>
+    </dialog>
   )
 }
 

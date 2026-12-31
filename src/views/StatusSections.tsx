@@ -156,11 +156,6 @@ export function StatusSections() {
               download JSON
             </a>
           </Row>
-          <Row label="your culture">
-            <a className="action" href="/api/export/culture.json" download="void-culture.json">
-              download JSON
-            </a>
-          </Row>
         </dl>
         {server.reachable === false && <p className="dim hint">Downloads need the server, which is out of reach right now.</p>}
       </section>
@@ -169,21 +164,6 @@ export function StatusSections() {
         Icons are Solar by 480 Design, under CC BY 4.0. The fonts are under the SIL Open Font License:{' '}
         <a href="/third-party-notices.txt" target="_blank" rel="noopener">
           read the notices
-        </a>
-        .
-      </p>
-      <p className="dim hint">
-        {/* TMDB asks that its logo stand by what comes from it, as its file gives it. */}
-        <a className="source-logo" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
-          <img src="/tmdb.svg" alt="TMDB" width="77" height="10" />
-        </a>
-        What Culture shows of films and series, pictures included, comes from{' '}
-        <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
-          TMDB
-        </a>
-        . This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Books come from{' '}
-        <a href="https://openlibrary.org/" target="_blank" rel="noopener noreferrer">
-          Open Library
         </a>
         .
       </p>
