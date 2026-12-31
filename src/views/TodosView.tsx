@@ -42,7 +42,7 @@ import {
 } from '../todos.ts'
 import { Icon } from '../icons.tsx'
 import { MAX_TEXT } from '../../shared/schema.ts'
-import { AddTodo, InlineEdit, Steady, Tick, TodoText } from './parts.tsx'
+import { AddTodo, InlineEdit, Steady, Tick, TodoText, useFollowAdded } from './parts.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -281,14 +281,7 @@ function ListPanel(props: PanelProps) {
   const notes = list.kind === 'notes'
   const doneCount = notes ? 0 : todos.filter((todo) => todo.done).length
 
-  // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
-  const listRef = useRef<HTMLUListElement>(null)
-  const added = useRef<string | null>(null)
-  useEffect(() => {
-    if (!added.current || !todos.some((todo) => todo.id === added.current)) return
-    added.current = null
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [todos])
+  const { listRef, onAdded } = useFollowAdded(todos)
 
   const clear = doneCount > 0 && (
     <button type="button" onClick={() => clearCompleted(list.id)}>
@@ -334,7 +327,7 @@ function ListPanel(props: PanelProps) {
 
       {todos.length === 0 && <p className="dim empty">{notes ? 'No notes here yet.' : 'Nothing on this list.'}</p>}
       <SortableTodos listId={list.id} todos={todos} notes={notes} listRef={listRef} />
-      <AddTodo listId={list.id} notes={notes} focus={adding} onAdded={(id) => (added.current = id)} />
+      <AddTodo listId={list.id} notes={notes} focus={adding} onAdded={onAdded} />
 
       {/* Folded, a column still offers the one action that belongs to the tasks themselves. */}
       {column && !unfolded && clear && <div className="list-actions">{clear}</div>}

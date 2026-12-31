@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMarks } from '../feeds/marks.ts'
 import { useArticles, useFeeds } from '../feeds/store.ts'
 import { thumbUrl } from '../feeds/thumbs.ts'
@@ -7,7 +7,7 @@ import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo, Tick, TodoText } from './parts.tsx'
+import { AddTodo, Tick, TodoText, useFollowAdded } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
 /** More than a window shows at once: the column scrolls. */
@@ -111,14 +111,7 @@ function Todos() {
   const todos = main ? (todosByList.get(main.id) ?? []) : []
   const notes = main?.kind === 'notes'
 
-  // A task added here goes to the end of the list, which may be scrolled out of sight: follow it.
-  const listRef = useRef<HTMLUListElement>(null)
-  const added = useRef<string | null>(null)
-  useEffect(() => {
-    if (!added.current || !todos.some((todo) => todo.id === added.current)) return
-    added.current = null
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [todos])
+  const { listRef, onAdded } = useFollowAdded(todos)
 
   if (!main) {
     return (
@@ -172,7 +165,7 @@ function Todos() {
           ),
         )}
       </ul>
-      <AddTodo listId={main.id} notes={notes} onAdded={(id) => (added.current = id)} />
+      <AddTodo listId={main.id} notes={notes} onAdded={onAdded} />
     </section>
   )
 }

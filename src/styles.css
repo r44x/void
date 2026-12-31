@@ -763,6 +763,13 @@ h2 .edit {
   border-top: 1px solid var(--rule);
 }
 
+/* When the page is brought along to keep this field in view, it stops clear of the tabs fixed at the bottom. */
+@media (max-width: 767px) {
+  .add {
+    scroll-margin-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 16px);
+  }
+}
+
 .add .mark {
   min-width: 18px;
 }
