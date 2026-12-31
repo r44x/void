@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { RETIRED } from '../shared/schema.ts'
 
 export type Db = DatabaseSync
 
@@ -68,10 +69,26 @@ export function openDb(dataDir: string): Db {
   addFeedColumn('every_ms', 'INTEGER')
   db.exec('CREATE INDEX IF NOT EXISTS articles_rev ON articles (rev)')
   db.exec('CREATE INDEX IF NOT EXISTS articles_newest ON articles (published_at, id)')
+  clearRetired(db, dataDir)
   // The epoch names this database. Devices use it to notice a replaced database.
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')`).run()
   return db
+}
+
+/**
+ * Deletes what a removed feature left behind (see RETIRED). Of Culture: its records, the table of the
+ * server's work on them, the TMDB key it kept, and its folder of posters. The rows go without a trace,
+ * not as deletions to pass on: the devices clear their own copies the same way.
+ */
+function clearRetired(db: Db, dataDir: string): void {
+  const drop = db.prepare('DELETE FROM records WHERE collection = ?')
+  for (const collection of RETIRED.collections) drop.run(collection)
+  const dropOne = db.prepare('DELETE FROM records WHERE collection = ? AND id = ?')
+  for (const [collection, id] of RETIRED.records) dropOne.run(collection, id)
+  db.exec('DROP TABLE IF EXISTS culture_work')
+  db.exec(`DELETE FROM meta WHERE key IN ('tmdbKey', 'cultureClock')`)
+  rmSync(join(dataDir, 'culture'), { recursive: true, force: true })
 }
 
 export function getMeta(db: Db, key: string): string | undefined {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -41,6 +41,43 @@ test('boot count survives closing and reopening the data folder', (t) => {
   db = openDb(dir)
   assert.equal(recordBoot(db), 3)
   db.close()
+})
+
+test('what Culture left in a data folder is cleared when it is opened', (t) => {
+  const dir = tempDir(t, 'void-db-')
+  let db = openDb(dir)
+  const put = db.prepare('INSERT INTO records (collection, id, data, stamps, deleted, rev) VALUES (?, ?, ?, ?, 0, ?)')
+  put.run('culture', 'a', '{"title":"Dune"}', '{}', 1)
+  put.run('settings', 'cultureLayout', '{"value":"cards"}', '{}', 2)
+  put.run('settings', 'feedLayout', '{"value":"cards"}', '{}', 3)
+  put.run('todos', 'culture', '{"text":"a task that happens to be called culture"}', '{}', 4)
+  db.exec('CREATE TABLE culture_work (id TEXT PRIMARY KEY, tried_at INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL DEFAULT 0) STRICT')
+  db.exec(`INSERT INTO meta (key, value) VALUES ('tmdbKey', 'secret'), ('cultureClock', 'x'), ('imageSecret', 'kept')`)
+  mkdirSync(join(dir, 'culture'))
+  writeFileSync(join(dir, 'culture', 'a'), 'poster')
+  mkdirSync(join(dir, 'thumbs'), { recursive: true })
+  db.close()
+
+  db = openDb(dir)
+  const left = (db.prepare('SELECT collection, id FROM records ORDER BY rev').all() as { collection: string; id: string }[]).map((row) => `${row.collection}/${row.id}`)
+  assert.deepEqual(left, ['settings/feedLayout', 'todos/culture'])
+  assert.equal(db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE name = 'culture_work'`).get()!.n, 0)
+  const meta = (db.prepare(`SELECT key FROM meta WHERE key IN ('tmdbKey', 'cultureClock', 'imageSecret')`).all() as { key: string }[]).map((row) => row.key)
+  assert.deepEqual(meta, ['imageSecret'])
+  assert.equal(existsSync(join(dir, 'culture')), false)
+  assert.equal(existsSync(join(dir, 'thumbs')), true)
+  db.close()
+})
+
+test('a write to Culture, which is no more, is refused and the rest of the request goes through', async (t) => {
+  const { sync } = setup(t)
+  const { status, body } = await sync(0, [
+    { collection: 'culture', id: 'a', ts: stamp(1), fields: { title: 'Dune' } } as Op,
+    { collection: 'lists', id: 'l', ts: stamp(2), fields: { name: 'Home' } },
+  ], null, 2)
+  assert.equal(status, 200)
+  assert.deepEqual(body.refused, [{ index: 0, reason: 'unknown collection' }])
+  assert.deepEqual(body.records.map((record) => record.collection), ['lists'])
 })
 
 test('status reports version and boots, and is never cached', async (t) => {

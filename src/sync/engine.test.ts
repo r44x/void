@@ -39,6 +39,26 @@ async function device(node: string, now: () => number) {
 
 const offline: Fetch = () => Promise.reject(new TypeError('network down'))
 
+test('what Culture left on a device is cleared when its data is opened, waiting writes included', async () => {
+  const name = `test-retired-${seq++}`
+  const clock = new Clock('phone', () => 1_000)
+  let db = await openLocalDb(name)
+  const write = async (collection: string, id: string, fields: Fields) => {
+    const op: Op = { collection, id, ts: clock.next(), fields }
+    await persistWrite(db, applyOp(emptyRecord(collection, id), op).record, op, clock.last)
+  }
+  await write('culture', 'a', { title: 'Dune' })
+  await write('settings', 'cultureLayout', { value: 'cards' })
+  await write('settings', 'feedLayout', { value: 'cards' })
+  await write('todos', 'culture', { text: 'a task that happens to be called culture' })
+  db.close()
+
+  db = await openLocalDb(name)
+  assert.deepEqual((await readAllRecords(db)).map((record) => `${record.collection}/${record.id}`).sort(), ['settings/feedLayout', 'todos/culture'])
+  assert.deepEqual((await db.getAll('outbox')).map((op) => `${op.collection}/${op.id}`).sort(), ['settings/feedLayout', 'todos/culture'])
+  db.close()
+})
+
 test('writes made offline stay queued, then reach the server and the other device', async (t) => {
   const { fetchFn } = server(t)
   const phone = await device('phone', () => 1_000)

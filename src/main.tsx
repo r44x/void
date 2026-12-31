@@ -31,6 +31,20 @@ import { startStore } from './sync/store.ts'
 
 showRememberedAppearance()
 startServiceWorker()
+clearRetired()
+
+/**
+ * Culture, shelves for films, series and books, was in 0.5.0 only. This drops what it kept on a device
+ * outside the synced records (those go in openLocalDb): its posters, and which shelf was last open.
+ */
+function clearRetired(): void {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('void.culture.')) localStorage.removeItem(key)
+    void globalThis.caches?.delete('void-posters')
+  } catch {
+    // Storage that cannot be reached holds nothing to clear.
+  }
+}
 
 const root = createRoot(document.getElementById('root')!)
 

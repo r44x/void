@@ -18,6 +18,17 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
 }
 
 /**
+ * What VOID no longer has, and a database or a device that ran the version that had it may still hold.
+ * Culture, shelves for films, series and books, was in 0.5.0 only. A write to a retired collection is
+ * refused like one to any unknown collection; what was stored of it is deleted wherever it is met.
+ */
+export const RETIRED = {
+  collections: ['culture'],
+  /** Single records, as collection and id: here the setting that chose how the shelves were laid out. */
+  records: [['settings', 'cultureLayout']],
+} as const
+
+/**
  * Collections whose record ids are handed out by the server's database. If that database is
  * ever replaced, the ids mean something else, so a device drops these instead of re-sending them.
  */

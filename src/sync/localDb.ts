@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Stamp } from '../../shared/hlc.ts'
 import type { ArticleInfo } from '../../shared/protocol.ts'
 import type { Op, SyncRecord } from '../../shared/records.ts'
+import { RETIRED } from '../../shared/schema.ts'
 
 /** What the lists need to know about an article. The body is kept apart so lists load fast. */
 export type ArticleMeta = Omit<ArticleInfo, 'html'>
@@ -23,7 +24,30 @@ interface Schema extends DBSchema {
 
 export type LocalDb = IDBPDatabase<Schema>
 
-export function openLocalDb(name = 'void'): Promise<LocalDb> {
+export async function openLocalDb(name = 'void'): Promise<LocalDb> {
+  const db = await openDatabase(name)
+  await clearRetired(db)
+  return db
+}
+
+/**
+ * Deletes what a removed feature left on this device (see RETIRED): its records, and its writes still
+ * waiting to be sent, which the server would only refuse. Done at every opening, since it costs next
+ * to nothing and a tab still running the old app may have written more since the last one.
+ */
+async function clearRetired(db: LocalDb): Promise<void> {
+  const retired = (item: { collection: string; id: string }) =>
+    RETIRED.collections.some((collection) => collection === item.collection) || RETIRED.records.some(([collection, id]) => collection === item.collection && id === item.id)
+  const tx = db.transaction(['records', 'outbox'], 'readwrite')
+  for (const collection of RETIRED.collections) void tx.objectStore('records').delete(IDBKeyRange.bound([collection, ''], [collection, '\uffff']))
+  for (const [collection, id] of RETIRED.records) void tx.objectStore('records').delete([collection, id])
+  for (let cursor = await tx.objectStore('outbox').openCursor(); cursor; cursor = await cursor.continue()) {
+    if (retired(cursor.value)) void cursor.delete()
+  }
+  await tx.done
+}
+
+function openDatabase(name: string): Promise<LocalDb> {
   return openDB<Schema>(name, 2, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
