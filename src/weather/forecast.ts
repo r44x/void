@@ -4,7 +4,8 @@ export type Forecast = {
   fetchedAt: number
   /** The place's own time zone: its hours and days are shown in its local time, not this device's. */
   timezone: string
-  current: { at: number; temperature: number; feels: number; code: number; wind: number; humidity: number | null }
+  /** `windFrom` is the compass bearing the wind blows from, in degrees. A forecast kept from before it was asked for has none. */
+  current: { at: number; temperature: number; feels: number; code: number; wind: number; windFrom?: number | null; humidity: number | null }
   hours: { at: number; temperature: number; code: number; rainChance: number | null }[]
   days: {
     at: number
@@ -29,7 +30,7 @@ export function forecastUrl(latitude: number, longitude: number): string {
   const query = new URLSearchParams({
     latitude: coordinate(latitude),
     longitude: coordinate(longitude),
-    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m',
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m',
     hourly: 'temperature_2m,weather_code,precipitation_probability',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset',
     timezone: 'auto',
@@ -108,6 +109,7 @@ export function parseForecast(json: unknown, fetchedAt: number): Forecast | null
       feels: number(current.apparent_temperature) ?? temperature,
       code,
       wind: number(current.wind_speed_10m) ?? 0,
+      windFrom: number(current.wind_direction_10m),
       humidity: number(current.relative_humidity_2m),
     },
     hours,

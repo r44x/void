@@ -2352,3 +2352,36 @@ main.view-weather {
     max-width: none;
   }
 }
+
+/* ---- the sky behind the weather ---- */
+
+/* The current weather drawn in characters (weather/SkyBackground.tsx), behind the section and never in its way. */
+.home > .weather,
+.weather-full {
+  position: relative;
+  isolation: isolate;
+}
+
+.sky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  height: 0;
+  pointer-events: none;
+}
+
+.sky canvas {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+@media (min-width: 1024px) {
+  /* On Home the weather column scrolls by itself: the sky stays at its top while the forecast moves over it. */
+  .home > .weather > .sky {
+    position: sticky;
+    margin-left: -12px;
+  }
+}

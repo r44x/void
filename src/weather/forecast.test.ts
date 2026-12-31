@@ -10,7 +10,7 @@ function answer() {
   const days = Array.from({ length: 7 }, (_, i) => i)
   return {
     timezone: 'Asia/Tokyo',
-    current: { time: T0 / 1000, temperature_2m: 4.4, apparent_temperature: 1.2, relative_humidity_2m: 80, weather_code: 3, wind_speed_10m: 14.2 },
+    current: { time: T0 / 1000, temperature_2m: 4.4, apparent_temperature: 1.2, relative_humidity_2m: 80, weather_code: 3, wind_speed_10m: 14.2, wind_direction_10m: 270 },
     hourly: {
       time: hours.map((i) => (T0 + i * HOUR) / 1000),
       temperature_2m: hours.map((i) => 4 - i / 10),
@@ -35,7 +35,7 @@ test('a forecast is read out of the answer', () => {
   assert.ok(forecast)
   assert.equal(forecast.fetchedAt, T0 + 5)
   assert.equal(forecast.timezone, 'Asia/Tokyo')
-  assert.deepEqual(forecast.current, { at: T0, temperature: 4.4, feels: 1.2, code: 3, wind: 14.2, humidity: 80 })
+  assert.deepEqual(forecast.current, { at: T0, temperature: 4.4, feels: 1.2, code: 3, wind: 14.2, windFrom: 270, humidity: 80 })
   assert.equal(forecast.hours.length, 25)
   assert.deepEqual(forecast.hours[1], { at: T0 + HOUR, temperature: 3.9, code: 61, rainChance: 4 })
   assert.equal(forecast.days.length, 7)

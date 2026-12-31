@@ -18,6 +18,7 @@ import {
   type Forecast,
   type FoundPlace,
 } from '../weather/forecast.ts'
+import { SkyBackground } from '../weather/SkyBackground.tsx'
 import { addPlace, refreshForecast, removePlace, searchPlaces, useChosenPlace, useForecast, usePlaces, type ForecastState, type Place } from '../weather/store.ts'
 import { Steady } from './parts.tsx'
 
@@ -177,6 +178,7 @@ export function WeatherPanel({ rows }: { rows: boolean }) {
   const steps = forecast ? everyNth(hoursAhead(forecast, now), 3, 8) : []
   return (
     <section className="weather">
+      {forecast && <SkyBackground forecast={forecast} now={now} />}
       <h2>
         <Link to="/weather">Weather</Link>
         {places.length === 1 && <span>{place.name}</span>}
@@ -228,6 +230,7 @@ export function WeatherView() {
 
   return (
     <div className="weather-full">
+      {forecast && <SkyBackground forecast={forecast} now={now} />}
       {place && (
         <section className="weather w-main">
           <h2>
