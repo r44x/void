@@ -24,6 +24,8 @@ export type ServerStatus = {
   /** False when the server cannot shrink pictures and serves them at their original size. */
   resizing?: boolean
   lastBackupAt?: string | null
+  /** The files of the Vision wall: how many the server keeps, and the room they take with their small pictures. */
+  vision?: { files: number; bytes: number }
 }
 export type ServerCheck = {
   /** null until the first check finishes. */

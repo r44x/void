@@ -191,7 +191,19 @@ export const Card = memo(function Card({ item, playing, onOpen }: CardProps) {
   switch (item.kind) {
     case 'note':
       return (
-        <div className="v-face v-note" role="button" tabIndex={0} aria-label="Edit this note" onClick={() => onOpen(item)} onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget && (event.preventDefault(), onOpen(item))}>
+        <div
+          className="v-face v-note"
+          role="button"
+          tabIndex={0}
+          aria-label="Edit this note"
+          onClick={() => onOpen(item)}
+          onKeyDown={(event) => {
+            // Enter on a link inside the note follows the link instead.
+            if ((event.key !== 'Enter' && event.key !== ' ') || event.target !== event.currentTarget) return
+            event.preventDefault()
+            onOpen(item)
+          }}
+        >
           <p>
             <NoteText text={item.text} />
           </p>

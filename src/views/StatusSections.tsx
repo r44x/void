@@ -3,6 +3,7 @@ import { formatDayTime, formatSeconds } from '../format.ts'
 import { useInstall, useOnline, useServerCheck } from '../hooks.ts'
 import { useOfflineCopy } from '../pwa.ts'
 import { dropRefused, syncNow, useSyncStatus } from '../sync/store.ts'
+import { sizeWords } from '../vision/item.ts'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -129,6 +130,17 @@ export function StatusSections() {
               {server.last.feeds} {server.last.feeds === 1 ? 'feed' : 'feeds'} · {server.last.articles ?? 0} articles
             </Row>
           )}
+          {server.last?.vision !== undefined && (
+            <Row label="vision files">
+              {server.last.vision.files === 0 ? (
+                <span className="dim">none</span>
+              ) : (
+                <>
+                  {server.last.vision.files} {server.last.vision.files === 1 ? 'file' : 'files'} · {sizeWords(server.last.vision.bytes)}
+                </>
+              )}
+            </Row>
+          )}
           {server.last?.resizing === false && (
             <Row label="pictures">
               <span className="warn">cannot be shrunk on this server, so they are sent at full size</span>
@@ -156,7 +168,13 @@ export function StatusSections() {
               download JSON
             </a>
           </Row>
+          <Row label="your vision">
+            <a className="action" href="/api/vision/archive.zip" download>
+              download everything
+            </a>
+          </Row>
         </dl>
+        <p className="dim hint">The nightly backup holds the notes and links of Vision but not its files. The download above has all of it, files included.</p>
         {server.reachable === false && <p className="dim hint">Downloads need the server, which is out of reach right now.</p>}
       </section>
 

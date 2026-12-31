@@ -2885,11 +2885,13 @@ main.view-vision {
   align-items: center;
   gap: 0 20px;
   min-height: 52px;
+  padding: 4px 0;
   border-top: 1px solid var(--rule);
 }
 
 .v-confirm span {
   flex: 1 1 auto;
+  padding: 4px 0;
 }
 
 .v-confirm button {
@@ -2981,7 +2983,7 @@ main.view-vision {
   margin: 0;
   padding: 0;
   border: 0;
-  background: rgb(0 0 0 / 0.94);
+  background: rgb(0 0 0 / 0.97);
   color: #e8e6e1;
   cursor: zoom-out;
 }

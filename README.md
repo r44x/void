@@ -1,10 +1,11 @@
 # VOID
 
-A personal home page: weather, an RSS reader and plain task lists. It runs on a home server, installs on a phone as an app and keeps working offline.
+A personal home page: weather, an RSS reader, plain task lists and a wall of things to keep. It runs on a home server, installs on a phone as an app and keeps working offline.
 
 - **Home** shows the weather and one task list of your choice. On a large screen the newest unread headlines sit between them; once everything is read, the latest articles stay there, dimmed, under "Latest".
 - **Feeds** is an RSS and Atom reader: one stream with pictures (what is unread runs oldest first, everything and what is saved newest first), read and saved marks, and OPML import and export.
 - **Lists** are plain checklists. Tasks and whole lists can be reordered by dragging. On a screen with room for it every list is on the page at once, side by side in a row that scrolls sideways; a phone shows one list at a time.
+- **Vision** is one wall of things worth keeping: notes, links, pictures, music, video and any other file, arranged by hand.
 
 Everything keeps working offline and catches up when the server is back in reach.
 
@@ -22,13 +23,13 @@ For development, run `npm run dev:server` and `npm run dev` side by side. Vite s
 
 The built app is cached on the device and normally changes to a new version when nobody is using the page. Opened at `localhost`, it looks for a new build every few seconds and loads it at once, so after `npm run build` an open tab shows the new build by itself. Settings says which build is showing ("app built").
 
-`npm test` runs the tests for the merge rules, the server, feed parsing, the sync engine and the forecast reader.
+`npm test` runs the tests for the merge rules, the server, feed parsing, the sync engine, the forecast reader and Vision (its files on the server, its items and the layout of the wall).
 
 ## Layout
 
 - `src/` is the web app (React, built by Vite, installable and cached for offline use).
 - `shared/` holds what both sides must agree on: clock stamps, records, what may be written, and limits.
-- `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder and a `backups` folder.
+- `server/` is the Node server. It serves the built app and the API, fetches the feeds, and keeps all data under `VOID_DATA_DIR` (default `./data`): one SQLite file, a `thumbs` folder, a `vision` folder and a `backups` folder.
 - `Dockerfile` and `.github/workflows/image.yml` build the image for x86 and ARM when a `v*` tag is pushed. `.github/workflows/test.yml` checks the types and runs the tests on every push to `main`.
 
 ## How sync works
@@ -118,9 +119,28 @@ A list is a checklist or, without checkboxes, a place for notes. A new list star
 
 A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/lists?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.
 
+## Vision
+
+One wall, in columns: two on a phone and more as the window widens (`src/vision/layout.ts`). Each card goes into the column that is shortest so far, so the order reads across and the first item is always top left. A new item always goes first; after that the order is yours.
+
+- **Adding.** The box at the top takes words (a note) or a web address on its own (a link), and its "files" button takes files of up to 500 MB each. Pasting anywhere on the page and dropping onto it do the same. On Android, VOID is in the share sheet of other apps once it is installed (`share_target` in `vite.config.ts`): what is shared arrives at the service worker, which puts it down on the device, and the wall takes it in as it opens. A phone picks up the share sheet entry only when it next refreshes the installed app, which can take a day or a reinstall.
+- **Cards.** No captions. A picture opens at full size (the arrow keys step through the pictures), a video and a track play in place, a link opens its site in a new tab, a note opens to be edited, and any other file is a card with its name and size that downloads it. One thing plays at a time, and playing stops when Vision is left.
+- **Arranging.** Drag a card with the mouse. With a finger, hold a card: its menu opens, and moving the finger without lifting it closes the menu and drags the card. From the keyboard, Alt with an arrow moves the card that has the focus one place. Arranging is off while a filter is on, since a place among some of the items is not a place among all.
+- **The menu** of a card opens with the right mouse button, or by holding it: its tags, what can be done with it, and delete, which asks first and removes the file from the server for good.
+- **Tags and the filter.** Tags are set in the menu, with the ones already in use offered, and are not shown on the cards. The line above the wall filters by kind and by tag; with several tags chosen it shows what carries all of them. The filter is in the address (`/vision?kind=image&tag=ideas`).
+
+The items are synced records like tasks (collection `vision` in `shared/schema.ts`), so the wall, its order, its notes and its tags work offline and merge like everything else. The files are not: they stay on the server, in `vision/` in the data folder, and a device asks for them when it shows them.
+
+- **Uploads** go in pieces of 768 KB (`PUT /api/vision/upload/<id>?at=<offset>`, then `POST /api/vision/upload/<id>`), so the body size limit of a proxy in front of VOID is never in the way. A file that fails part-way goes on from what the server holds. Uploads need the server; files chosen without it wait in the page until it is back, and are lost if VOID is closed first. Files that arrived through the share sheet are kept on the device until they are sent.
+- **What a file is** is decided by the server from its first bytes, not from its name. Pictures get a small copy for the wall (animated ones stay animated), music gives its title, artist, cover and length from its tags, and a video gets its picture and size from the first device that can play it, since the server cannot open a video. Files are only ever served as what the server found them to be, and anything that is not a picture, a track or a video is served as a download.
+- **Links** are added as their bare address, which works offline. The next device in reach of the server asks it to read the address (`POST /api/vision/link`): a page gives its title, description, site name and preview picture, which is stored on the server so the card never asks the site for anything again; an address that is a file is downloaded and kept like an upload. "read it again" in the menu asks afresh.
+- **Offline**, the wall shows with its notes, link cards and small pictures, which each device keeps a copy of (cache `void-vision`). Originals, music and video need the server.
+- **Deleting** an item deletes its file once the change reaches the server. Files nothing on the wall points at are cleared after a week.
+- **Space and safekeeping.** The Server part of Settings says how many files are kept and the room they take. The nightly backup holds the wall's items (so its notes, links, order and tags) but not the files. "download everything" under Backup and export gives one zip (`/api/vision/archive.zip`): `vision.json` with every item in the wall's order, and the files under `files/`.
+
 ## Backups
 
-Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The end of the Settings screen offers the feeds as OPML and the todos as JSON.
+Once a day the server writes a complete copy of the database to `backups/` in the data folder and keeps the newest seven. The files of Vision are not part of it. The end of the Settings screen offers the feeds as OPML, the todos as JSON and the Vision wall with its files as a zip.
 
 To go back to a copy: stop VOID, delete `void.db-wal` and `void.db-shm` if they exist, copy the chosen file from `backups/` over `void.db`, and start VOID again. The server sees that the database is a backup (each backup carries a mark saying so) and gives it a new name, so every device starts over against it:
 

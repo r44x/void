@@ -31,9 +31,14 @@ export function addNote(text: string): string {
   return addFirst({ kind: 'note', text: text.slice(0, MAX_NOTE) })
 }
 
+/** The links added in this visit. This device is the one to have them read; the others hold back a while (see links.ts). */
+export const linksAddedHere = new Set<string>()
+
 /** The link shows as its bare address until the server has read it (see links.ts). */
 export function addLink(url: string): string {
-  return addFirst({ kind: 'link', url })
+  const id = addFirst({ kind: 'link', url })
+  linksAddedHere.add(id)
+  return id
 }
 
 /** Adds what was typed, pasted or shared. Returns the new item's id, or null when there was nothing. */
