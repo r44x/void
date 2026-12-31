@@ -16,12 +16,19 @@ function set(next: OfflineCopy) {
 const HOUR = 3_600_000
 
 /**
+ * A copy served from the machine it is being worked on. There the newest build is the one to look at,
+ * and nothing typed into it is worth keeping: it looks for a new build every few seconds and loads it at once.
+ */
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const LOCAL_LOOK_MS = 4_000
+
+/**
  * A new version has taken over behind the page, which must be loaded again to match it. Doing that
  * under someone's hands would throw away what they are typing or reading, so it waits until they
  * look away. Only a page nobody has touched yet (VOID was just opened) is reloaded at once.
  */
 function reloadWhenHarmless() {
-  if (!touched || document.visibilityState === 'hidden') return window.location.reload()
+  if (LOCAL || !touched || document.visibilityState === 'hidden') return window.location.reload()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') window.location.reload()
   })
@@ -35,11 +42,17 @@ let touched = false
  */
 function lookForUpdates(registration: ServiceWorkerRegistration | undefined) {
   if (!registration) return
+  const look = () => void registration.update().catch(() => {})
+  if (LOCAL) {
+    setInterval(() => document.visibilityState === 'visible' && look(), LOCAL_LOOK_MS)
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
+    return
+  }
   let lookedAt = Date.now()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || Date.now() - lookedAt < HOUR) return
     lookedAt = Date.now()
-    void registration.update().catch(() => {})
+    look()
   })
 }
 

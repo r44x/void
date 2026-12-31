@@ -20,6 +20,8 @@ npm start          # http://localhost:8080
 
 For development, run `npm run dev:server` and `npm run dev` side by side. Vite serves the app and passes `/api` to the server.
 
+The built app is cached on the device and normally changes to a new version when nobody is using the page. Opened at `localhost`, it looks for a new build every few seconds and loads it at once, so after `npm run build` an open tab shows the new build by itself. Settings says which build is showing ("app built").
+
 `npm test` runs the tests for the merge rules, the server, feed parsing, the sync engine and the forecast reader.
 
 ## Layout
