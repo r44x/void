@@ -22,35 +22,67 @@ export function pastedEntries(pasted: string, maxLength: number): PastedEntry[] 
   return entries
 }
 
-/** A row of a machine in Hardware: which part is which model. */
-export type PastedRow = { label: string; model: string }
+/** A row of an entry in one of the catalogues (Hardware, Games, Gym, Recipes): its two texts. */
+export type PastedRow = { label: string; detail: string }
 
 /**
- * Pasted text as the rows of a machine. Rows copied from a spreadsheet come with a tab between their
- * cells: the first cell that says something is the label, and the rest the model. Typed text may say
- * "label: model" instead. A line with one thing on it is a label whose model is yet to be filled in.
+ * How a catalogue reads what is pasted into it. `split` says where a line without cells is cut in two:
+ * - "colon": at "label: detail" (Hardware, Recipes)
+ * - "sets": before the sets and reps an exercise ends with, "Bench press 4x8 60 kg" (Gym)
+ * - "none": nowhere, since a title may hold anything (Games)
+ * `method` is for a whole recipe: the lines after one that says "Method" are its note, not rows.
  */
-export function pastedRows(pasted: string, maxLabel: number, maxModel: number): PastedRow[] {
+export type PasteRules = { maxName: number; maxLabel: number; maxDetail: number; maxNote: number; split: 'colon' | 'sets' | 'none'; method?: boolean }
+
+const SETS = /^(.*?\S)\s*(?:[:–—-]\s*)?(\d+\s*[x×]\s*\d+.*)$/i
+const METHOD = /^(?:method|steps|instructions|directions|preparation|préparation|étapes)\s*:?$/i
+const INGREDIENTS = /^(?:ingredients|ingrédients)\s*:?$/i
+
+/**
+ * Pasted text as rows. Rows copied from a spreadsheet come with a tab between their cells: the first cell
+ * that says something is the label, and the rest the detail. A line of plain text is cut as the rules say,
+ * or is a label whose detail is yet to be filled in. A bullet before the text is dropped.
+ */
+export function pastedRows(pasted: string, rules: PasteRules): PastedRow[] {
   const rows: PastedRow[] = []
   for (const line of pasted.split(/\r\n|\r|\n/)) {
     const cells = line.split('\t').map((cell) => cell.trim()).filter(Boolean)
     if (cells.length === 0) continue
-    let [label, model] = [cells[0]!, cells.slice(1).join(' ')]
-    const colon = cells.length === 1 ? label.indexOf(': ') : -1
-    if (colon > 0) [label, model] = [label.slice(0, colon).trim(), label.slice(colon + 2).trim()]
-    rows.push({ label: label.slice(0, maxLabel).trim(), model: model.slice(0, maxModel).trim() })
+    let label = cells[0]!.slice(BULLET.exec(cells[0]!)![0].length).trim() || cells[0]!
+    let detail = cells.slice(1).join(' ')
+    if (cells.length === 1 && rules.split === 'colon') {
+      const colon = label.indexOf(': ')
+      if (colon > 0) [label, detail] = [label.slice(0, colon).trim(), label.slice(colon + 2).trim()]
+    } else if (cells.length === 1 && rules.split === 'sets') {
+      const sets = SETS.exec(label)
+      if (sets) [label, detail] = [sets[1]!, sets[2]!.trim()]
+    }
+    rows.push({ label: label.slice(0, rules.maxLabel).trim(), detail: detail.slice(0, rules.maxDetail).trim() })
     if (rows.length === MAX_PASTED) break
   }
   return rows
 }
 
-/** A block copied from a spreadsheet as a whole machine: its first line is the name, the others its rows. */
-export function pastedMachine(pasted: string, maxName: number, maxLabel: number, maxModel: number): { name: string; rows: PastedRow[] } | null {
+/**
+ * A pasted block as a whole entry: its first line is the name, the others its rows. For a recipe, a line
+ * that only says "Ingredients" is passed over, and everything after one that says "Method" is the method.
+ */
+export function pastedCatalogEntry(pasted: string, rules: PasteRules): { name: string; rows: PastedRow[]; note: string } | null {
   const lines = pasted.split(/\r\n|\r|\n/)
   const first = lines.findIndex((line) => line.trim())
   if (first < 0) return null
-  const name = lines[first]!.split('\t').map((cell) => cell.trim()).filter(Boolean).join(' ').slice(0, maxName).trim()
-  return { name, rows: pastedRows(lines.slice(first + 1).join('\n'), maxLabel, maxModel) }
+  const name = lines[first]!.split('\t').map((cell) => cell.trim()).filter(Boolean).join(' ').slice(0, rules.maxName).trim()
+  let rest = lines.slice(first + 1)
+  let note = ''
+  if (rules.method) {
+    const method = rest.findIndex((line) => METHOD.test(line.trim()))
+    if (method >= 0) {
+      note = rest.slice(method + 1).map((line) => line.trimEnd()).join('\n').trim().slice(0, rules.maxNote).trim()
+      rest = rest.slice(0, method)
+    }
+    rest = rest.filter((line) => !INGREDIENTS.test(line.trim()))
+  }
+  return { name, rows: pastedRows(rest.join('\n'), rules), note }
 }
 
 /** Whether pasted text is several lines, and so several entries, rather than words for one. */

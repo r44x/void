@@ -17,6 +17,19 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   hardware: { name: 'string', note: 'string', position: 'string' },
   /** A row of a machine: which part (`label`) is which model. `hardwareId` is the machine's id. */
   hardwareParts: { hardwareId: 'string', label: 'string', model: 'string', position: 'string' },
+  /**
+   * The other catalogues among the sub views of Lists (see shared/catalogs.ts), each an entry collection and a
+   * row collection of one shape: a row belongs to the entry whose id is its `parentId`, and says two things,
+   * its `label` and its `detail`. Games: platforms and their games (title, note). Gym: programs and their
+   * exercises (exercise, sets and reps; one with no detail is a heading). Recipes: a recipe, whose `note` is
+   * its method, and its ingredients (ingredient, amount).
+   */
+  gamePlatforms: { name: 'string', note: 'string', position: 'string' },
+  games: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
+  gymPrograms: { name: 'string', note: 'string', position: 'string' },
+  gymExercises: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
+  recipes: { name: 'string', note: 'string', position: 'string' },
+  recipeIngredients: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   /** Small key/value settings; the record id is the key. */
   settings: { value: 'string' },
   /** Whether an article has been read or saved; the record id is the article's id on the server. */
@@ -76,7 +89,7 @@ export const SERVER_SCOPED = new Set(['articleState'])
 
 export const MAX_TEXT = 2000
 /** Fields that may be longer than MAX_TEXT, as "collection.field". */
-export const LONG_TEXT: Record<string, number> = { 'vision.text': 20_000 }
+export const LONG_TEXT: Record<string, number> = { 'vision.text': 20_000, 'recipes.note': 20_000 }
 export const MAX_OPS_PER_REQUEST = 500
 /**
  * A device sends no more than about this much in one request, and the rest in the next. The server and

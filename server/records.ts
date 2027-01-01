@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { CATALOGS } from '../shared/catalogs.ts'
 import { applyOp, emptyRecord, type Op, type SyncRecord } from '../shared/records.ts'
 import { getMeta, setMeta, type Db } from './db.ts'
 
@@ -80,9 +81,14 @@ type Exported = {
   lists: { name: string; tasks: { text: string; done: boolean }[] }[]
   /** The machines of Hardware with their rows. Left out while there are none. */
   hardware?: { name: string; note?: string; parts: { label: string; model: string }[] }[]
+  /** The other catalogues (shared/catalogs.ts), each left out while it is empty: platforms, programs, recipes, with their rows. */
+  games?: ExportedEntry[]
+  gym?: ExportedEntry[]
+  recipes?: ExportedEntry[]
 }
+type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string }[] }
 
-/** Every list with its tasks, and every machine of Hardware with its rows, in order, for the Export button. */
+/** Every list with its tasks, and every catalogue's entries with their rows, in order, for the Export button. */
 export function exportTodos(db: Db): Exported {
   const live = (collection: string) =>
     (db.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').all(collection) as { id: string; data: string }[]).map((row) => ({
@@ -92,15 +98,20 @@ export function exportTodos(db: Db): Exported {
   const inOrder = <T extends { id: string; position?: string }>(rows: T[]) =>
     rows.sort((a, b) => (a.position === b.position ? (a.id < b.id ? -1 : 1) : String(a.position) < String(b.position) ? -1 : 1))
   const todos = inOrder(live('todos'))
-  const parts = inOrder(live('hardwareParts'))
-  const hardware = inOrder(live('hardware')).map((machine) => ({
-    name: String(machine.name ?? ''),
-    ...(typeof machine.note === 'string' && machine.note ? { note: machine.note } : {}),
-    parts: parts.filter((part) => part.hardwareId === machine.id).map((part) => ({ label: String(part.label ?? ''), model: String(part.model ?? '') })),
-  }))
+  // Hardware's rows are its "parts", each with a "model"; the catalogues that came after say "rows" and "detail".
+  const catalogs: Record<string, unknown[]> = {}
+  for (const [id, { entries, rows, parent, detail }] of Object.entries(CATALOGS)) {
+    const all = inOrder(live(rows))
+    const found = inOrder(live(entries)).map((entry) => ({
+      name: String(entry.name ?? ''),
+      ...(typeof entry.note === 'string' && entry.note ? { note: entry.note } : {}),
+      [id === 'hardware' ? 'parts' : 'rows']: all.filter((row) => row[parent] === entry.id).map((row) => ({ label: String(row.label ?? ''), [detail]: String(row[detail] ?? '') })),
+    }))
+    if (found.length > 0) catalogs[id] = found
+  }
   return {
     exportedAt: new Date().toISOString(),
-    ...(hardware.length > 0 ? { hardware } : {}),
+    ...(catalogs as Pick<Exported, 'hardware' | 'games' | 'gym' | 'recipes'>),
     lists: inOrder(live('lists')).map((list) => ({
       name: String(list.name ?? ''),
       tasks: todos.filter((todo) => todo.listId === list.id).map((todo) => ({ text: String(todo.text ?? ''), done: todo.done === true })),

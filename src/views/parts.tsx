@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, t
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
 import { Link } from '../router.tsx'
+import type { CatalogId } from '../../shared/catalogs.ts'
 import { isSeveralLines, pastedEntries } from '../pasted.ts'
 import { addPicture, addTodo, addTodos, type Todo } from '../todos.ts'
 import { fileUrl, smallUrl } from '../vision/item.ts'
@@ -53,7 +54,10 @@ export function Steady({ children, className }: { children: string; className?: 
 const SUB_VIEWS = [
   { id: 'lists', to: '/lists', label: 'lists' },
   { id: 'hardware', to: '/lists/hardware', label: 'hardware' },
-] as const
+  { id: 'games', to: '/lists/games', label: 'games' },
+  { id: 'gym', to: '/lists/gym', label: 'gym' },
+  { id: 'recipes', to: '/lists/recipes', label: 'recipes' },
+] as const satisfies readonly { id: 'lists' | CatalogId; to: string; label: string }[]
 export type SubView = (typeof SUB_VIEWS)[number]['id']
 /** The words after /lists/ that are a sub view and so can never be the id of a list. */
 export const isSubView = (word: string | undefined): word is Exclude<SubView, 'lists'> => SUB_VIEWS.some((view) => view.id === word && view.id !== 'lists')

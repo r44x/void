@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSeveralLines, MAX_PASTED, pastedEntries, pastedMachine, pastedRows } from './pasted.ts'
+import { isSeveralLines, MAX_PASTED, pastedEntries, pastedCatalogEntry, pastedRows, type PasteRules } from './pasted.ts'
 
 const texts = (pasted: string) => pastedEntries(pasted, 2000).map((entry) => entry.text)
 
@@ -48,27 +48,68 @@ test('one line, with or without a line break after it, is not several', () => {
   assert.equal(isSeveralLines('Tennis\nLooney Tunes'), true)
 })
 
+const rules = (split: PasteRules['split'], more: Partial<PasteRules> = {}): PasteRules => ({ maxName: 120, maxLabel: 80, maxDetail: 2000, maxNote: 20000, split, ...more })
+
 test('a block copied from a spreadsheet is a machine: its first line the name, the others its rows', () => {
   const block = 'ELIXR GB (Feb 2021)\t\r\nCase\tCooler Master NR200P\r\nCPU\tAMD Ryzen 5 5600X 6 Core AM4\r\nMonitor #1\tSamsung Odyssey OLED G6 360Hz 27"\r\n\t\r\n'
-  assert.deepEqual(pastedMachine(block, 120, 80, 2000), {
+  assert.deepEqual(pastedCatalogEntry(block, rules('colon')), {
     name: 'ELIXR GB (Feb 2021)',
     rows: [
-      { label: 'Case', model: 'Cooler Master NR200P' },
-      { label: 'CPU', model: 'AMD Ryzen 5 5600X 6 Core AM4' },
-      { label: 'Monitor #1', model: 'Samsung Odyssey OLED G6 360Hz 27"' },
+      { label: 'Case', detail: 'Cooler Master NR200P' },
+      { label: 'CPU', detail: 'AMD Ryzen 5 5600X 6 Core AM4' },
+      { label: 'Monitor #1', detail: 'Samsung Odyssey OLED G6 360Hz 27"' },
     ],
+    note: '',
   })
-  assert.deepEqual(pastedMachine('\n  PIPLEX  \n', 120, 80, 2000), { name: 'PIPLEX', rows: [] })
-  assert.equal(pastedMachine(' \n\t\n', 120, 80, 2000), null)
+  assert.deepEqual(pastedCatalogEntry('\n  PIPLEX  \n', rules('colon')), { name: 'PIPLEX', rows: [], note: '' })
+  assert.equal(pastedCatalogEntry(' \n\t\n', rules('colon')), null)
 })
 
-test('rows are read from cells, from "label: model", or from a label alone', () => {
-  assert.deepEqual(pastedRows('GPU\tMSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G\n\tSSD\t\tSamsung 970\t1 TB\nRAM: 16GB DDR5\nCooling\nRatio 16:9', 80, 2000), [
-    { label: 'GPU', model: 'MSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G' },
-    { label: 'SSD', model: 'Samsung 970 1 TB' },
-    { label: 'RAM', model: '16GB DDR5' },
-    { label: 'Cooling', model: '' },
-    { label: 'Ratio 16:9', model: '' },
+test('rows are read from cells, from "label: detail", or from a label alone', () => {
+  assert.deepEqual(pastedRows('GPU\tMSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G\n\tSSD\t\tSamsung 970\t1 TB\nRAM: 16GB DDR5\nCooling\nRatio 16:9\n- Fan', rules('colon')), [
+    { label: 'GPU', detail: 'MSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G' },
+    { label: 'SSD', detail: 'Samsung 970 1 TB' },
+    { label: 'RAM', detail: '16GB DDR5' },
+    { label: 'Cooling', detail: '' },
+    { label: 'Ratio 16:9', detail: '' },
+    { label: 'Fan', detail: '' },
   ])
-  assert.deepEqual(pastedRows('a very long label\tmodel', 6, 3), [{ label: 'a very', model: 'mod' }])
+  assert.deepEqual(pastedRows('a very long label\tmodel', rules('colon', { maxLabel: 6, maxDetail: 3 })), [{ label: 'a very', detail: 'mod' }])
+})
+
+test('a title of a game is kept whole, whatever it holds', () => {
+  assert.deepEqual(pastedCatalogEntry("Game Boy\nZelda: Link's Awakening\n• Tetris\nDiablo II\tx2", rules('none')), {
+    name: 'Game Boy',
+    rows: [
+      { label: "Zelda: Link's Awakening", detail: '' },
+      { label: 'Tetris', detail: '' },
+      { label: 'Diablo II', detail: 'x2' },
+    ],
+    note: '',
+  })
+})
+
+test('an exercise is cut before its sets and reps, and a line without them is left whole, as a heading', () => {
+  assert.deepEqual(pastedRows('Day 1: Push\nBench press 4x8 60 kg\nIncline press - 3 × 10\nDips: 3x12\nPlank\t3 × 60 s\n5x5 squats', rules('sets')), [
+    { label: 'Day 1: Push', detail: '' },
+    { label: 'Bench press', detail: '4x8 60 kg' },
+    { label: 'Incline press', detail: '3 × 10' },
+    { label: 'Dips', detail: '3x12' },
+    { label: 'Plank', detail: '3 × 60 s' },
+    { label: '5x5 squats', detail: '' },
+  ])
+})
+
+test('a whole recipe: the name, its ingredients, and its method after the line that says so', () => {
+  const recipe = 'Pancakes\n\nIngredients:\n- 250 g flour\n- Milk: 50 cl\n- 3 eggs\n\nMethod\n1. Mix the flour and the eggs.\n\n2. Add the milk: slowly.\n'
+  assert.deepEqual(pastedCatalogEntry(recipe, rules('colon', { method: true })), {
+    name: 'Pancakes',
+    rows: [
+      { label: '250 g flour', detail: '' },
+      { label: 'Milk', detail: '50 cl' },
+      { label: '3 eggs', detail: '' },
+    ],
+    note: '1. Mix the flour and the eggs.\n\n2. Add the milk: slowly.',
+  })
+  assert.equal(pastedCatalogEntry('Soup\nWater\nSalt', rules('colon', { method: true }))!.note, '')
 })

@@ -8,7 +8,7 @@ import { formatDay, formatTime } from './format.ts'
 import { useMinute } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
-import { HardwareView } from './views/HardwareView.tsx'
+import { CatalogView } from './views/CatalogView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
 import { TodosView } from './views/TodosView.tsx'
@@ -110,11 +110,11 @@ export function App() {
         </Link>
       </header>
 
-      <main className={view === 'settings' || view === 'weather' || view === 'vision' ? `view-${view} scroll-page` : subView ? `view-${subView}` : `view-${view}`}>
+      <main className={view === 'settings' || view === 'weather' || view === 'vision' ? `view-${view} scroll-page` : subView ? 'view-catalog' : `view-${view}`}>
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
         {view === 'lists' && !subView && <TodosView listId={path.split('/')[2]} />}
-        {subView === 'hardware' && <HardwareView machineId={path.split('/')[3]} />}
+        {subView && <CatalogView key={subView} catalog={subView} openId={path.split('/')[3]} />}
         {view === 'vision' && <VisionView />}
         {view === 'weather' && <WeatherView />}
         {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}

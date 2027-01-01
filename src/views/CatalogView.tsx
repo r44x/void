@@ -1,0 +1,634 @@
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from 'react'
+import type { CatalogId } from '../../shared/catalogs.ts'
+import { LONG_TEXT, MAX_TEXT } from '../../shared/schema.ts'
+import {
+  addRows,
+  createEntry,
+  deleteEntry,
+  deleteRow,
+  knownLabels,
+  MAX_ENTRY_NAME,
+  MAX_LABEL,
+  moveEntry,
+  moveRow,
+  renameEntry,
+  setEntryNote,
+  setRow,
+  useEntries,
+  useRowsByEntry,
+  type Entry,
+  type Order,
+  type Row,
+} from '../catalogs.ts'
+import { useMediaQuery } from '../hooks.ts'
+import { Icon } from '../icons.tsx'
+import { isSeveralLines, pastedCatalogEntry, pastedRows, type PasteRules } from '../pasted.ts'
+import { Link, navigate } from '../router.tsx'
+import { InlineEdit, ListsSwitch, Steady } from './parts.tsx'
+
+/**
+ * A catalogue, one of the sub views of Lists: its entries on the left and the one that is open on the right,
+ * as rows of two texts with a note under them. A phone shows one or the other. Hardware, Games, Gym and
+ * Recipes are all this page; what tells them apart is said once, in KINDS.
+ */
+type Kind = {
+  /** The entries on the left, and the rows of one: in the user's own order, set by dragging, or by name. */
+  entryOrder: Order
+  rowOrder: Order
+  /** "table": the label is a dimmed column of one width and the detail the text. "titled": the label is the text, and the detail a dimmed word after it. */
+  layout: 'table' | 'titled'
+  /** Whether an entry shows its number of rows in the list. */
+  count: boolean
+  /** Whether labels already in use are offered while one is typed. */
+  suggest: boolean
+  /** Whether a row with no detail is a heading over the rows after it. */
+  headings: boolean
+  split: PasteRules['split']
+  /** Whether a whole entry pasted may bring its note with it (a recipe's method). */
+  method: boolean
+  maxNote: number
+  words: {
+    /** What one entry is called. */
+    thing: string
+    label: string
+    detail: string
+    /** One row, and several, as counted. */
+    row: [string, string]
+    noEntries: string
+    noRows: string
+    note: string
+    /** A word over the note, where the note is a part of the entry in its own right. */
+    noteHeading?: string
+  }
+}
+
+const KINDS: Record<CatalogId, Kind> = {
+  hardware: {
+    entryOrder: 'own',
+    rowOrder: 'own',
+    layout: 'table',
+    count: true,
+    suggest: true,
+    headings: false,
+    split: 'colon',
+    method: false,
+    maxNote: MAX_TEXT,
+    words: {
+      thing: 'hardware',
+      label: 'part',
+      detail: 'model',
+      row: ['row', 'rows'],
+      noEntries: 'No hardware yet. Name the first one below, or paste a block copied from a spreadsheet: its first line becomes the name.',
+      noRows: 'No rows yet. Add one below, or paste rows copied from a spreadsheet.',
+      note: 'add a note',
+    },
+  },
+  games: {
+    entryOrder: 'own',
+    rowOrder: 'name',
+    layout: 'titled',
+    count: true,
+    suggest: false,
+    headings: false,
+    split: 'none',
+    method: false,
+    maxNote: MAX_TEXT,
+    words: {
+      thing: 'platform',
+      label: 'game',
+      detail: 'note',
+      row: ['game', 'games'],
+      noEntries: 'No platforms yet. Name the first one below (Game Boy, PC), or paste a list: its first line becomes the platform and the others its games.',
+      noRows: 'No games yet. Add one below, or paste a list of titles.',
+      note: 'add a note',
+    },
+  },
+  gym: {
+    entryOrder: 'own',
+    rowOrder: 'own',
+    layout: 'titled',
+    count: false,
+    suggest: true,
+    headings: true,
+    split: 'sets',
+    method: false,
+    maxNote: MAX_TEXT,
+    words: {
+      thing: 'program',
+      label: 'exercise',
+      detail: 'sets and reps',
+      row: ['line', 'lines'],
+      noEntries: 'No programs yet. Name the first one below, or paste one: its first line becomes the name and the others its exercises.',
+      noRows: 'No exercises yet. Add one below. A line without sets and reps becomes a heading, for a day of the program.',
+      note: 'add a note',
+    },
+  },
+  recipes: {
+    entryOrder: 'name',
+    rowOrder: 'own',
+    layout: 'titled',
+    count: false,
+    suggest: true,
+    headings: false,
+    split: 'colon',
+    method: true,
+    maxNote: LONG_TEXT['recipes.note']!,
+    words: {
+      thing: 'recipe',
+      label: 'ingredient',
+      detail: 'amount',
+      row: ['ingredient', 'ingredients'],
+      noEntries: 'No recipes yet. Name the first one below, or paste a whole recipe: its first line becomes the name, the lines after "Method" its method, and the others its ingredients.',
+      noRows: 'No ingredients yet. Add one below, or paste a list of them.',
+      note: 'write the method here',
+      noteHeading: 'method',
+    },
+  },
+}
+
+/** The catalogue the page is showing, for every part of the page. */
+const Shown = createContext<Kind & { id: CatalogId }>({ id: 'hardware', ...KINDS.hardware })
+const useShown = () => useContext(Shown)
+
+const NO_ROWS: Row[] = []
+const LABELS = 'cat-labels'
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+/** Kept with an entry's step of history when it was opened from the list, so going back to the list is one step back. */
+const FROM_LIST = { fromList: true }
+const cameFromList = () => (history.state as { fromList?: boolean } | null)?.fromList === true
+
+function pasteRules(kind: Kind): PasteRules {
+  return { maxName: MAX_ENTRY_NAME, maxLabel: MAX_LABEL, maxDetail: MAX_TEXT, maxNote: kind.maxNote, split: kind.split, method: kind.method }
+}
+
+function useRowSensors() {
+  return useSensors(
+    // A few pixels of travel before a drag starts, so a tap on the handle is not a drag.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+}
+
+export function CatalogView({ catalog, openId }: { catalog: CatalogId; openId?: string }) {
+  const shown = useMemo(() => ({ id: catalog, ...KINDS[catalog] }), [catalog])
+  const entries = useEntries(catalog, shown.entryOrder)
+  const rowsByEntry = useRowsByEntry(catalog, shown.rowOrder)
+  const wide = useMediaQuery('(min-width: 768px)')
+  // With room for both sides, one entry is always open: the one asked for, or the first.
+  const open = entries.find((entry) => entry.id === openId) ?? (wide ? entries[0] : undefined)
+  const labels = useMemo(() => (shown.suggest ? knownLabels(rowsByEntry) : []), [shown.suggest, rowsByEntry])
+  const alone = open !== undefined && !wide
+
+  return (
+    <Shown.Provider value={shown}>
+      <div className={`cat ${shown.layout}`}>
+        {!alone && <ListsSwitch current={catalog} />}
+        <div className="cat-panes">
+          {!alone && <EntryList entries={entries} rowsByEntry={rowsByEntry} openId={open?.id} wide={wide} />}
+          {open && <EntryPanel key={open.id} entry={open} rows={rowsByEntry.get(open.id) ?? NO_ROWS} back={alone} />}
+        </div>
+        <datalist id={LABELS}>
+          {labels.map((label) => (
+            <option key={label} value={label} />
+          ))}
+        </datalist>
+      </div>
+    </Shown.Provider>
+  )
+}
+
+function EntryList(props: { entries: Entry[]; rowsByEntry: Map<string, Row[]>; openId: string | undefined; wide: boolean }) {
+  const { entries, rowsByEntry, openId, wide } = props
+  const { id: catalog, words } = useShown()
+  const sensors = useRowSensors()
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const toIndex = entries.findIndex((entry) => entry.id === over.id)
+    if (toIndex >= 0) moveEntry(catalog, String(active.id), toIndex)
+  }
+  return (
+    <nav className="cat-list" aria-label={capital(catalog)}>
+      {entries.length === 0 && <p className="dim empty">{words.noEntries}</p>}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onDragEnd}>
+        <SortableContext items={entries.map((entry) => entry.id)} strategy={verticalListSortingStrategy}>
+          <ul>
+            {entries.map((entry) => (
+              <EntryRow key={entry.id} entry={entry} rows={(rowsByEntry.get(entry.id) ?? NO_ROWS).length} current={entry.id === openId} wide={wide} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+      <NewEntry wide={wide} />
+    </nav>
+  )
+}
+
+function EntryRow({ entry, rows, current, wide }: { entry: Entry; rows: number; current: boolean; wide: boolean }) {
+  const { id: catalog, count, entryOrder, words } = useShown()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id, disabled: entryOrder !== 'own' })
+  return (
+    <li ref={setNodeRef} className={isDragging ? 'cat-entry dragging' : 'cat-entry'} style={{ transform: CSS.Translate.toString(transform), transition }}>
+      {/* Beside the list, going from one entry to the next leaves no trail of steps for "back" to walk through. */}
+      <Link to={`/lists/${catalog}/${entry.id}`} replace={wide} state={wide ? undefined : FROM_LIST} aria-current={current ? 'true' : undefined} draggable={false}>
+        <Steady className="cat-name">{entry.name}</Steady>
+        {count && rows > 0 && (
+          <span className="count" title={`${rows} ${words.row[rows === 1 ? 0 : 1]}`}>
+            {rows}
+          </span>
+        )}
+      </Link>
+      {entryOrder === 'own' && (
+        <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${entry.name}`}>
+          ::
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** The field a new entry is named in. A whole block pasted into it, as copied from a spreadsheet or a page, is an entry with its rows. */
+function NewEntry({ wide }: { wide: boolean }) {
+  const shown = useShown()
+  const [name, setName] = useState('')
+  const made = (id: string) => {
+    setName('')
+    navigate(`/lists/${shown.id}/${id}`, { replace: wide, state: wide ? undefined : FROM_LIST })
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const clean = name.trim()
+    if (clean) made(createEntry(shown.id, clean))
+  }
+  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text/plain')
+    if (!isSeveralLines(pasted)) return
+    const entry = pastedCatalogEntry(pasted, pasteRules(shown))
+    if (!entry?.name) return
+    event.preventDefault()
+    made(createEntry(shown.id, entry.name, entry.rows, entry.note))
+  }
+  return (
+    <form className="add" onSubmit={submit}>
+      <Icon name="plus" className="mark dim" />
+      <input
+        aria-label={`New ${shown.words.thing} name`}
+        placeholder={`new ${shown.words.thing}`}
+        value={name}
+        maxLength={MAX_ENTRY_NAME}
+        enterKeyHint="done"
+        autoComplete="off"
+        onChange={(event) => setName(event.currentTarget.value)}
+        onPaste={paste}
+      />
+    </form>
+  )
+}
+
+function EntryPanel({ entry, rows, back }: { entry: Entry; rows: Row[]; back: boolean }) {
+  const { id: catalog, rowOrder, words } = useShown()
+  const [renaming, setRenaming] = useState(false)
+  const [unfolded, setUnfolded] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const sensors = useRowSensors()
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const toIndex = rows.findIndex((row) => row.id === over.id)
+    if (toIndex >= 0) moveRow(catalog, entry.id, String(active.id), toIndex)
+  }
+  return (
+    <section className="cat-detail" aria-label={entry.name}>
+      {back && (
+        <Link
+          className="cat-back"
+          to={`/lists/${catalog}`}
+          replace
+          onClick={(event) => {
+            // Opened from the list: the list is one step back, and going there leaves no second copy of it behind.
+            if (!cameFromList()) return
+            event.preventDefault()
+            history.back()
+          }}
+        >
+          <Icon name="arrow-left" />
+          {catalog}
+        </Link>
+      )}
+      <h2>
+        {renaming ? (
+          <InlineEdit
+            initial={entry.name}
+            label={`${capital(words.thing)} name`}
+            onCommit={(name) => {
+              renameEntry(catalog, entry.id, name.slice(0, MAX_ENTRY_NAME).trim())
+              setRenaming(false)
+            }}
+            onCancel={() => setRenaming(false)}
+          />
+        ) : (
+          <button type="button" className="cat-title" title="Rename" onClick={() => setRenaming(true)}>
+            {entry.name}
+          </button>
+        )}
+        {!renaming && (
+          <button type="button" className="cat-fold" aria-expanded={unfolded} title={unfolded ? 'Fold the actions away' : `Rename or delete this ${words.thing}`} onClick={() => setUnfolded(!unfolded)}>
+            {unfolded ? 'done' : 'edit'}
+          </button>
+        )}
+      </h2>
+
+      <div className="list-actions cat-actions" hidden={!unfolded}>
+        <button type="button" onClick={() => setRenaming(true)}>
+          rename
+        </button>
+        {confirmingDelete ? (
+          <span className="confirm">
+            <span className="warn">
+              delete this {words.thing}
+              {rows.length === 0 ? '' : ` and its ${rows.length === 1 ? `1 ${words.row[0]}` : `${rows.length} ${words.row[1]}`}`}?
+            </span>
+            <button
+              type="button"
+              className="warn"
+              onClick={() => {
+                deleteEntry(catalog, entry.id)
+                if (cameFromList()) history.back()
+                else navigate(`/lists/${catalog}`, { replace: true })
+              }}
+            >
+              yes, delete
+            </button>
+            <button type="button" onClick={() => setConfirmingDelete(false)}>
+              keep
+            </button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmingDelete(true)}>
+            delete {words.thing}
+          </button>
+        )}
+      </div>
+
+      {rows.length === 0 && <p className="dim empty">{words.noRows}</p>}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onDragEnd}>
+        <SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+          <ul className="cat-rows">
+            {rows.map((row) => (
+              <RowLine key={row.id} row={row} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+      <AddRow entryId={entry.id} count={rows.length} follow={rowOrder === 'own'} />
+      {words.noteHeading && <h3 className="cat-sub">{words.noteHeading}</h3>}
+      <EntryNote entry={entry} />
+    </section>
+  )
+}
+
+/** One row of an entry. Pressing it opens its two texts for editing, with the caret in the one that was pressed. */
+function RowLine({ row }: { row: Row }) {
+  const { layout, headings, rowOrder } = useShown()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: rowOrder !== 'own' })
+  const [editing, setEditing] = useState<'label' | 'detail' | null>(null)
+  const heading = headings && !row.detail
+  return (
+    <li
+      ref={setNodeRef}
+      className={`cat-row${heading ? ' heading' : ''}${isDragging ? ' dragging' : ''}`}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      {editing ? (
+        <RowEditor row={row} start={editing} onClose={() => setEditing(null)} />
+      ) : (
+        <button
+          type="button"
+          className="cat-part"
+          aria-label={`Edit: ${row.label}${row.label && row.detail ? ', ' : ''}${row.detail}`}
+          onClick={(event) => {
+            const pressed = event.target as HTMLElement
+            // Beside both texts, the press is for the one that is the row's text: the detail of a table, the label elsewhere.
+            setEditing(pressed.closest('.cat-label') ? 'label' : pressed.closest('.cat-text') ? 'detail' : layout === 'table' ? 'detail' : 'label')
+          }}
+        >
+          <span className={layout === 'table' ? 'cat-label dim' : 'cat-label'}>{row.label}</span>
+          <span className={layout === 'table' ? 'cat-text' : 'cat-text dim'}>{row.detail}</span>
+        </button>
+      )}
+      {rowOrder === 'own' && (
+        <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${row.label || row.detail}`}>
+          ::
+        </button>
+      )}
+    </li>
+  )
+}
+
+/**
+ * A row's two fields, with the way to delete it beside them. Saved once focus leaves them, or on Enter;
+ * Escape saves nothing. Leaving the screen saves too. A row emptied of both keeps what it had.
+ */
+function RowEditor({ row, start, onClose }: { row: Row; start: 'label' | 'detail'; onClose: () => void }) {
+  const { id: catalog, layout, suggest, words } = useShown()
+  const [label, setLabel] = useState(row.label)
+  const [detail, setDetail] = useState(row.detail)
+  const box = useRef<HTMLDivElement>(null)
+  const del = useRef<HTMLButtonElement>(null)
+  const settled = useRef(false)
+  const write = () => {
+    const next = { label: label.trim(), detail: detail.trim() }
+    if ((next.label || next.detail) && (next.label !== row.label || next.detail !== row.detail)) setRow(catalog, row.id, next)
+  }
+  const save = () => {
+    if (!settled.current) write()
+    settled.current = true
+    onClose()
+  }
+  const drop = () => {
+    settled.current = true
+    onClose()
+  }
+  const latest = useRef(write)
+  latest.current = write
+  useEffect(
+    () => () => {
+      if (!settled.current) latest.current()
+    },
+    [],
+  )
+  const onBlur = (event: FocusEvent) => {
+    const to = event.relatedTarget
+    if (!box.current?.contains(to) && to !== del.current) save()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') drop()
+    else if (event.key === 'Enter') {
+      event.preventDefault()
+      save()
+    }
+  }
+  // The caret starts after the detail, where more is written ("GTX970 > RTX 3060").
+  const detailField = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const field = detailField.current
+    field?.setSelectionRange(field.value.length, field.value.length)
+  }, [])
+  return (
+    <>
+      <div className="cat-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
+        <input
+          className="edit cat-label"
+          aria-label={capital(words.label)}
+          placeholder={words.label}
+          list={suggest ? LABELS : undefined}
+          value={label}
+          maxLength={MAX_LABEL}
+          autoFocus={start === 'label'}
+          autoComplete="off"
+          // A table's label is a word, replaced whole; a title is added to or corrected.
+          onFocus={layout === 'table' ? (event) => event.currentTarget.select() : undefined}
+          onChange={(event) => setLabel(event.currentTarget.value)}
+        />
+        {/* A detail can be long, and is shown whole while it is changed: the field grows with it. It stays one line of text. */}
+        <textarea
+          ref={detailField}
+          className="edit cat-text"
+          aria-label={capital(words.detail)}
+          placeholder={words.detail}
+          rows={1}
+          value={detail}
+          maxLength={MAX_TEXT}
+          autoFocus={start === 'detail'}
+          enterKeyHint="done"
+          autoComplete="off"
+          onChange={(event) => setDetail(event.currentTarget.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+        />
+      </div>
+      {/* A press with the mouse does not take the focus, so it does not first save the edit. */}
+      <button
+        ref={del}
+        type="button"
+        className="del warn"
+        onMouseDown={(event) => event.preventDefault()}
+        onBlur={onBlur}
+        onKeyDown={(event) => event.key === 'Escape' && drop()}
+        onClick={() => {
+          settled.current = true
+          deleteRow(catalog, row.id)
+        }}
+      >
+        delete
+      </button>
+    </>
+  )
+}
+
+/**
+ * The two fields a row is added with. Enter adds it and puts the caret back in the first, so rows can be
+ * typed one after another. Rows pasted from a spreadsheet, or several lines of any text, are added at once.
+ */
+function AddRow({ entryId, count, follow }: { entryId: string; count: number; follow: boolean }) {
+  const shown = useShown()
+  const { words } = shown
+  const [label, setLabel] = useState('')
+  const [detail, setDetail] = useState('')
+  const form = useRef<HTMLFormElement>(null)
+  const first = useRef<HTMLInputElement>(null)
+  // A row added at the end pushes these fields down, out of sight in a long entry: follow them.
+  const added = useRef(false)
+  useEffect(() => {
+    if (!added.current) return
+    added.current = false
+    if (follow) form.current?.scrollIntoView({ block: 'nearest' })
+  }, [count, follow])
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const row = { label: label.trim(), detail: detail.trim() }
+    if (!row.label && !row.detail) return
+    added.current = true
+    addRows(shown.id, entryId, [row])
+    setLabel('')
+    setDetail('')
+    first.current?.focus()
+  }
+  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text/plain')
+    if (!isSeveralLines(pasted) && !pasted.trim().includes('\t')) return
+    const rows = pastedRows(pasted, pasteRules(shown))
+    if (rows.length === 0) return
+    event.preventDefault()
+    added.current = true
+    addRows(shown.id, entryId, rows)
+  }
+  return (
+    <form className="add cat-add" ref={form} onSubmit={submit}>
+      <Icon name="plus" className="mark dim" />
+      <input
+        ref={first}
+        className="cat-label"
+        aria-label={capital(words.label)}
+        placeholder={words.label}
+        list={shown.suggest ? LABELS : undefined}
+        value={label}
+        maxLength={MAX_LABEL}
+        enterKeyHint="next"
+        autoComplete="off"
+        onChange={(event) => setLabel(event.currentTarget.value)}
+        onPaste={paste}
+      />
+      <input
+        className="cat-text"
+        aria-label={capital(words.detail)}
+        placeholder={words.detail}
+        value={detail}
+        maxLength={MAX_TEXT}
+        enterKeyHint="done"
+        autoComplete="off"
+        onChange={(event) => setDetail(event.currentTarget.value)}
+        onPaste={paste}
+      />
+      {/* Two fields do not send a form on Enter by themselves. */}
+      <button type="submit" hidden />
+    </form>
+  )
+}
+
+/** Whatever does not fit a row; for a recipe, its method. Saved when the field is left, or the screen is. */
+function EntryNote({ entry }: { entry: Entry }) {
+  const { id: catalog, maxNote, words } = useShown()
+  const [note, setNote] = useState(entry.note)
+  const field = useRef<HTMLTextAreaElement>(null)
+  // A change made on another device shows here, unless this one is being written in.
+  useEffect(() => {
+    if (document.activeElement !== field.current) setNote(entry.note)
+  }, [entry.note])
+  const write = () => {
+    const clean = note.trim()
+    if (clean !== entry.note) setEntryNote(catalog, entry.id, clean)
+  }
+  const latest = useRef(write)
+  latest.current = write
+  useEffect(() => () => latest.current(), [])
+  return (
+    <textarea
+      ref={field}
+      className={words.noteHeading ? 'cat-note main' : 'cat-note'}
+      aria-label={capital(words.noteHeading ?? 'note')}
+      placeholder={words.note}
+      rows={2}
+      value={note}
+      maxLength={maxNote}
+      onChange={(event) => setNote(event.currentTarget.value)}
+      onBlur={write}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setNote(entry.note)
+          requestAnimationFrame(() => field.current?.blur())
+        }
+      }}
+    />
+  )
+}

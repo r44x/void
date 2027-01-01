@@ -1001,53 +1001,40 @@ main.view-lists {
   outline-offset: -2px;
 }
 
-/* ---- lists: hardware ---- */
+/* ---- lists: the catalogues (hardware, games, gym, recipes) ---- */
 
-main.view-hardware {
+main.view-catalog {
   max-width: 960px;
 }
 
-.hw,
-.hw-panes {
+.cat,
+.cat-panes {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.hw {
+.cat {
   /* How wide the column of parts is. A phone gives the models more of its width. */
-  --hw-label: 12ch;
+  --cat-label: 12ch;
 }
 
-/* On a phone the two fields of a row being changed each take a line of their own: a model is long. */
-@media (max-width: 767px) {
-  .hw-edit {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .hw-edit .hw-label {
-    width: auto;
-  }
-}
-
-.hw-machine,
-.hw-row {
+.cat-entry,
+.cat-row {
   display: flex;
   align-items: center;
   min-height: var(--row);
   background: var(--bg);
 }
 
-.hw-machine.dragging,
-.hw-row.dragging {
+.cat-entry.dragging,
+.cat-row.dragging {
   position: relative;
   z-index: 1;
   outline: 1px solid var(--rule);
 }
 
-.hw-machine a {
+.cat-entry a {
   flex: 1;
   display: flex;
   align-items: baseline;
@@ -1059,16 +1046,16 @@ main.view-hardware {
   overflow-wrap: anywhere;
 }
 
-.hw-machine a[aria-current='true'] {
+.cat-entry a[aria-current='true'] {
   color: var(--accent);
   font-weight: 500;
 }
 
-.hw-name {
+.cat-name {
   min-width: 0;
 }
 
-.hw-back {
+.cat-back {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1077,18 +1064,18 @@ main.view-hardware {
   color: var(--dim);
 }
 
-.hw-detail {
+.cat-detail {
   display: flex;
   flex-direction: column;
 }
 
-.hw-detail h2 {
+.cat-detail h2 {
   align-items: center;
   margin-bottom: 0;
   padding-bottom: 0;
 }
 
-.hw-title {
+.cat-title {
   flex: 1;
   min-width: 0;
   min-height: var(--row);
@@ -1098,92 +1085,92 @@ main.view-hardware {
 }
 
 /* The name keeps its height while it is being changed, so the rows below stay where they are. */
-.hw-detail h2 .edit {
+.cat-detail h2 .edit {
   flex: 1;
   min-width: 0;
   min-height: var(--row);
   font-weight: inherit;
 }
 
-.hw-fold {
+.cat-fold {
   flex: none;
   min-height: var(--row);
   color: var(--dim);
   font-weight: 400;
 }
 
-.hw-fold[aria-expanded='true'] {
+.cat-fold[aria-expanded='true'] {
   color: var(--accent);
 }
 
-.hw-actions {
+.cat-actions {
   margin-top: 0;
   border-bottom: 1px solid var(--rule);
 }
 
 /* A row reads across like a line of a table: the part, always as wide, then its model. */
-.hw-part,
-.hw-edit {
+.cat-part,
+.cat-edit {
   flex: 1;
   display: flex;
   gap: 16px;
   min-width: 0;
 }
 
-.hw-part {
+.cat-part {
   align-items: baseline;
   padding: calc((var(--row) - 20px) / 2) 0;
   text-align: left;
   overflow-wrap: anywhere;
 }
 
-.hw-label {
+.cat-label {
   flex: none;
-  width: var(--hw-label);
+  width: var(--cat-label);
 }
 
-.hw-model {
+.cat-text {
   flex: 1;
   min-width: 0;
 }
 
 /* Both fields start at the top of the row, whatever the height the model grows to. */
-.hw-edit {
+.cat-edit {
   align-items: flex-start;
 }
 
-.hw-edit .edit {
+.cat-edit .edit {
   min-height: var(--row);
   border-bottom-color: var(--rule);
 }
 
 /* Its text stands where the row's text stood, and it is as tall as what is written in it. */
-.hw-edit textarea.edit {
+.cat-edit textarea.edit {
   padding: calc((var(--row) - 20px) / 2) 0;
   line-height: 20px;
   overflow-wrap: anywhere;
   field-sizing: content;
 }
 
-.hw-edit .edit:focus {
+.cat-edit .edit:focus {
   border-bottom-color: var(--accent);
 }
 
-.hw-row > .handle {
+.cat-row > .handle {
   align-self: flex-start;
 }
 
 /* The two fields stand in the table's own columns, after the mark that takes no part in them. */
-.hw-add .hw-label {
+.cat-add .cat-label {
   flex: none;
-  width: calc(var(--hw-label) - 26px);
+  width: calc(var(--cat-label) - 26px);
 }
 
-.hw-add input:focus {
+.cat-add input:focus {
   box-shadow: inset 0 -1px var(--accent);
 }
 
-.hw-note {
+.cat-note {
   min-height: calc(var(--small-line) * 2 + 25px);
   max-height: 40vh;
   margin-top: 4px;
@@ -1197,19 +1184,95 @@ main.view-hardware {
   field-sizing: content;
 }
 
-/* With room for both, the machines stand on the left and the open one on the right, each scrolling by itself. */
+/* Outside Hardware a row is its label, a title or a name, with its detail dimmed after it, at the row's end. */
+.cat.titled .cat-label {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.cat.titled .cat-text {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+
+.cat.titled .cat-part .cat-text:empty {
+  display: none;
+}
+
+.cat.titled .cat-add .cat-label {
+  flex: 2;
+}
+
+.cat.titled .cat-add .cat-text,
+.cat.titled .cat-edit .cat-text {
+  flex: 1;
+  max-width: none;
+  text-align: left;
+}
+
+/* A row that is a heading (a day of a program) stands apart from the rows before it, over a rule. */
+.cat-row.heading {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cat-row.heading:first-child {
+  margin-top: 0;
+}
+
+.cat-row.heading .cat-label {
+  font-weight: 500;
+}
+
+/* A word over the note, where the note is a part of the entry in its own right: a recipe's method. */
+.cat-sub {
+  margin: 24px 0 0;
+  padding-bottom: 8px;
+  color: var(--dim);
+  font-size: var(--small);
+  font-weight: 400;
+  line-height: var(--small-line);
+}
+
+.cat-note.main {
+  min-height: 120px;
+  max-height: none;
+  margin-top: 0;
+  font-size: inherit;
+  line-height: 1.6;
+}
+
+/* On a phone the two fields of a row being changed each take a line of their own, the whole width: a model is long. */
+@media (max-width: 767px) {
+  .cat-edit {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .cat-edit .edit,
+  .cat.titled .cat-edit .edit {
+    flex: none;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* With room for both, the entries stand on the left and the open one on the right, each scrolling by itself. */
 @media (min-width: 768px) {
-  main.view-hardware {
+  main.view-catalog {
     max-width: none;
   }
 
-  .hw {
-    --hw-label: 15ch;
+  .cat {
+    --cat-label: 15ch;
     gap: 8px;
     height: calc(100dvh - 80px);
   }
 
-  .hw-panes {
+  .cat-panes {
     flex: 1;
     display: grid;
     grid-template-columns: minmax(240px, 320px) minmax(0, 720px);
@@ -1217,24 +1280,29 @@ main.view-hardware {
     min-height: 0;
   }
 
-  .hw-list,
-  .hw-detail {
+  .cat-list,
+  .cat-detail {
     min-height: 0;
     padding-bottom: 24px;
     overflow-y: auto;
-    /* Nothing moves aside when a machine grows long enough to scroll. */
+    /* Nothing moves aside when an entry grows long enough to scroll. */
     scrollbar-gutter: stable;
   }
 
   /* A scrolling pane clips what it paints, so rings are drawn inside the rows. */
-  .hw-list :focus-visible,
-  .hw-detail :focus-visible {
+  .cat-list :focus-visible,
+  .cat-detail :focus-visible {
     outline-offset: -2px;
   }
 
   .lists-page .subviews,
-  .hw .subviews {
+  .cat .subviews {
     margin-bottom: 0;
+  }
+
+  /* Side by side, the title takes two thirds of the row that is being changed. */
+  .cat.titled .cat-edit .cat-label {
+    flex: 2;
   }
 }
 
@@ -2209,8 +2277,8 @@ button.refresh[aria-busy='true'] {
 .home > .weather::-webkit-scrollbar,
 .stream::-webkit-scrollbar,
 .reader::-webkit-scrollbar,
-.hw-list::-webkit-scrollbar,
-.hw-detail::-webkit-scrollbar,
+.cat-list::-webkit-scrollbar,
+.cat-detail::-webkit-scrollbar,
 .picker::-webkit-scrollbar,
 .article-body pre::-webkit-scrollbar,
 .article-body table::-webkit-scrollbar,
@@ -2227,8 +2295,8 @@ button.refresh[aria-busy='true'] {
 .home > .weather::-webkit-scrollbar-thumb,
 .stream::-webkit-scrollbar-thumb,
 .reader::-webkit-scrollbar-thumb,
-.hw-list::-webkit-scrollbar-thumb,
-.hw-detail::-webkit-scrollbar-thumb,
+.cat-list::-webkit-scrollbar-thumb,
+.cat-detail::-webkit-scrollbar-thumb,
 .picker::-webkit-scrollbar-thumb,
 .article-body pre::-webkit-scrollbar-thumb,
 .article-body table::-webkit-scrollbar-thumb,
@@ -2245,8 +2313,8 @@ button.refresh[aria-busy='true'] {
   .home > .weather,
   .stream,
   .reader,
-  .hw-list,
-  .hw-detail,
+  .cat-list,
+  .cat-detail,
   .picker,
   .article-body pre,
   .article-body table,

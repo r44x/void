@@ -145,10 +145,17 @@ test('the export holds the lists with their tasks and the machines of Hardware w
     { collection: 'hardwareParts', id: 'p3', ts: stamp(7), fields: { hardwareId: 'h2', label: 'HDD', model: 'WD Black 1 To', position: 'a0' } },
     { collection: 'hardwareParts', id: 'p4', ts: stamp(8), fields: { hardwareId: 'h2', label: 'gone', model: '', position: 'a1' } },
     { collection: 'hardwareParts', id: 'p4', ts: stamp(9), deleted: true },
+    { collection: 'gamePlatforms', id: 'g1', ts: stamp(10), fields: { name: 'Game Boy', position: 'a0' } },
+    { collection: 'games', id: 'g2', ts: stamp(11), fields: { parentId: 'g1', label: 'Tetris', detail: 'boxed', position: 'a0' } },
+    { collection: 'recipes', id: 'r1', ts: stamp(12), fields: { name: 'Pancakes', note: 'Mix. '.repeat(1000), position: 'a0' } },
+    { collection: 'recipeIngredients', id: 'r2', ts: stamp(13), fields: { parentId: 'r1', label: 'flour', detail: '250 g', position: 'a0' } },
   ])
   assert.equal(first.status, 200)
   assert.equal(first.body.refused, undefined)
-  const exported = (await (await app.request('/api/export/todos.json')).json()) as { lists: unknown; hardware: unknown }
+  const exported = (await (await app.request('/api/export/todos.json')).json()) as { lists: unknown; hardware: unknown; games: unknown; gym: unknown; recipes: unknown }
+  assert.deepEqual(exported.games, [{ name: 'Game Boy', rows: [{ label: 'Tetris', detail: 'boxed' }] }])
+  assert.equal(exported.gym, undefined)
+  assert.deepEqual(exported.recipes, [{ name: 'Pancakes', note: 'Mix. '.repeat(1000), rows: [{ label: 'flour', detail: '250 g' }] }])
   assert.deepEqual(exported.lists, [{ name: 'Main', tasks: [{ text: 'Tea', done: true }] }])
   assert.deepEqual(exported.hardware, [
     { name: 'ELIXR GB (Feb 2021)', parts: [{ label: 'Case', model: 'Cooler Master NR200P' }, { label: 'CPU', model: 'AMD Ryzen 5 5600X' }] },
