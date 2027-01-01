@@ -931,15 +931,13 @@ main.view-lists {
   }
 
   /* The row fills the window below the top bar. More lists than fit scroll sideways; nothing scrolls the page.
-     It starts level with the top bar and runs on to the window's right edge, so a wide window shows more lists.
-     The margin on the left is room for the rows' focus rings, which the scrolling row would otherwise cut. */
+     It is exactly as wide as the rule under the top bar: the lists are cut where that rule ends, on both sides. */
   .board {
     display: flex;
     align-items: flex-start;
     gap: 0 40px;
     height: calc(100dvh - 80px);
-    margin: 0 calc(0px - var(--to-edge)) 0 -12px;
-    padding: 0 32px 10px 12px;
+    padding: 0 0 10px;
     overflow: auto hidden;
   }
 
