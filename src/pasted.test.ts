@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSeveralLines, MAX_PASTED, pastedEntries, pastedCatalogEntry, pastedRows, type PasteRules } from './pasted.ts'
+import { isSeveralLines, MAX_PASTED, pastedEntries, pastedCatalogEntry, pastedRecipeTable, pastedRows, type PasteRules } from './pasted.ts'
 
 const texts = (pasted: string) => pastedEntries(pasted, 2000).map((entry) => entry.text)
 
@@ -112,4 +112,35 @@ test('a whole recipe: the name, its ingredients, and its method after the line t
     note: '1. Mix the flour and the eggs.\n\n2. Add the milk: slowly.',
   })
   assert.equal(pastedCatalogEntry('Soup\nWater\nSalt', rules('colon', { method: true }))!.note, '')
+})
+
+test('a recipe copied from a spreadsheet brings its steps: merged cells beside the ingredients they bring together', () => {
+  const cell = (text: string, rowSpan = 1, colSpan = 1) => ({ text, rowSpan, colSpan })
+  const crumble = [
+    [cell('Apple & Raspberries Crumble', 1, 6)],
+    [cell('Preheat oven 180°C', 1, 6)],
+    [cell('3 apples'), cell('cut in\ncubes'), cell('mix', 2), cell('coat', 3), cell('mix & coat', 5), cell('bake 20 min', 5)],
+    [cell('150 g raspberries'), cell('')],
+    [cell('½ cup (80 g) sugar'), cell('', 1, 2)],
+    [cell('¾ cup (100 g) white flour'), cell('mix', 2, 2), cell('', 2)],
+    [cell('50 g butter')],
+    [cell('', 1, 6)],
+  ]
+  assert.deepEqual(pastedRecipeTable(crumble, rules('colon')), {
+    name: 'Apple & Raspberries Crumble',
+    rows: ['3 apples', '150 g raspberries', '½ cup (80 g) sugar', '¾ cup (100 g) white flour', '50 g butter'].map((label) => ({ label, detail: '' })),
+    steps: [
+      { text: 'Preheat oven 180°C', from: null, to: null },
+      { text: 'cut in cubes', from: 0, to: 0 },
+      { text: 'mix', from: 0, to: 1 },
+      { text: 'coat', from: 0, to: 2 },
+      { text: 'mix & coat', from: 0, to: 4 },
+      { text: 'bake 20 min', from: 0, to: 4 },
+      { text: 'mix', from: 3, to: 4 },
+    ],
+    note: '',
+  })
+  // Without a merged step it is a plain table of two texts, which is read as text instead.
+  assert.equal(pastedRecipeTable([[cell('Carbonara')], [cell('Spaghetti'), cell('400 g')], [cell('Pecorino'), cell('60 g')]], rules('colon')), null)
+  assert.equal(pastedRecipeTable([], rules('colon')), null)
 })

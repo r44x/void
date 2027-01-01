@@ -14,3 +14,6 @@ export const CATALOGS = {
 } as const satisfies Record<string, CatalogData>
 
 export type CatalogId = keyof typeof CATALOGS
+
+/** Where the steps of recipes are kept: the one catalogue whose entries have more than rows and a note. */
+export const RECIPE_STEPS = 'recipeSteps'

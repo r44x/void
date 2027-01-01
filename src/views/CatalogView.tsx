@@ -6,9 +6,11 @@ import type { CatalogId } from '../../shared/catalogs.ts'
 import { LONG_TEXT, MAX_TEXT } from '../../shared/schema.ts'
 import {
   addRows,
+  addStep,
   createEntry,
   deleteEntry,
   deleteRow,
+  deleteStep,
   knownLabels,
   MAX_ENTRY_NAME,
   MAX_LABEL,
@@ -17,16 +19,21 @@ import {
   renameEntry,
   setEntryNote,
   setRow,
+  setStep,
   useEntries,
   useRowsByEntry,
+  useStepsByEntry,
   type Entry,
   type Order,
   type Row,
+  type Step,
 } from '../catalogs.ts'
 import { useMediaQuery } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
-import { isSeveralLines, pastedCatalogEntry, pastedRows, type PasteRules } from '../pasted.ts'
+import { isSeveralLines, pastedCatalogEntry, pastedRecipeTable, pastedRows, type PasteRules } from '../pasted.ts'
+import { tableFromHtml } from '../pastedTable.ts'
 import { Link, navigate } from '../router.tsx'
+import { layoutSteps } from '../steps.ts'
 import { InlineEdit, ListsSwitch, Steady } from './parts.tsx'
 
 /**
@@ -49,6 +56,8 @@ type Kind = {
   split: PasteRules['split']
   /** Whether a whole entry pasted may bring its note with it (a recipe's method). */
   method: boolean
+  /** Whether the rows have steps beside them, each as tall as the rows it brings together (a recipe's). */
+  steps: boolean
   maxNote: number
   words: {
     /** What one entry is called. */
@@ -75,6 +84,7 @@ const KINDS: Record<CatalogId, Kind> = {
     headings: false,
     split: 'colon',
     method: false,
+    steps: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'hardware',
@@ -95,6 +105,7 @@ const KINDS: Record<CatalogId, Kind> = {
     headings: false,
     split: 'none',
     method: false,
+    steps: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'platform',
@@ -115,6 +126,7 @@ const KINDS: Record<CatalogId, Kind> = {
     headings: true,
     split: 'sets',
     method: false,
+    steps: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'program',
@@ -135,6 +147,7 @@ const KINDS: Record<CatalogId, Kind> = {
     headings: false,
     split: 'colon',
     method: true,
+    steps: true,
     maxNote: LONG_TEXT['recipes.note']!,
     words: {
       thing: 'recipe',
@@ -143,8 +156,8 @@ const KINDS: Record<CatalogId, Kind> = {
       row: ['ingredient', 'ingredients'],
       noEntries: 'No recipes yet. Name the first one below, or paste a whole recipe: its first line becomes the name, the lines after "Method" its method, and the others its ingredients.',
       noRows: 'No ingredients yet. Add one below, or paste a list of them.',
-      note: 'write the method here',
-      noteHeading: 'method',
+      note: 'notes, or the method in words',
+      noteHeading: 'notes',
     },
   },
 }
@@ -154,6 +167,7 @@ const Shown = createContext<Kind & { id: CatalogId }>({ id: 'hardware', ...KINDS
 const useShown = () => useContext(Shown)
 
 const NO_ROWS: Row[] = []
+const NO_STEPS: Step[] = []
 const LABELS = 'cat-labels'
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
@@ -177,6 +191,7 @@ export function CatalogView({ catalog, openId }: { catalog: CatalogId; openId?: 
   const shown = useMemo(() => ({ id: catalog, ...KINDS[catalog] }), [catalog])
   const entries = useEntries(catalog, shown.entryOrder)
   const rowsByEntry = useRowsByEntry(catalog, shown.rowOrder)
+  const stepsByEntry = useStepsByEntry()
   const wide = useMediaQuery('(min-width: 768px)')
   // With room for both sides, one entry is always open: the one asked for, or the first.
   const open = entries.find((entry) => entry.id === openId) ?? (wide ? entries[0] : undefined)
@@ -189,7 +204,9 @@ export function CatalogView({ catalog, openId }: { catalog: CatalogId; openId?: 
         {!alone && <ListsSwitch current={catalog} />}
         <div className="cat-panes">
           {!alone && <EntryList entries={entries} rowsByEntry={rowsByEntry} openId={open?.id} wide={wide} />}
-          {open && <EntryPanel key={open.id} entry={open} rows={rowsByEntry.get(open.id) ?? NO_ROWS} back={alone} />}
+          {open && (
+            <EntryPanel key={open.id} entry={open} rows={rowsByEntry.get(open.id) ?? NO_ROWS} steps={(shown.steps && stepsByEntry.get(open.id)) || NO_STEPS} back={alone} />
+          )}
         </div>
         <datalist id={LABELS}>
           {labels.map((label) => (
@@ -266,10 +283,12 @@ function NewEntry({ wide }: { wide: boolean }) {
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text/plain')
     if (!isSeveralLines(pasted)) return
-    const entry = pastedCatalogEntry(pasted, pasteRules(shown))
-    if (!entry?.name) return
+    // A spreadsheet also puts its table on the clipboard, which alone says which cells were merged: the steps of a recipe.
+    const table = shown.steps ? tableFromHtml(event.clipboardData.getData('text/html')) : null
+    const entry = (table && pastedRecipeTable(table, pasteRules(shown))) || { ...pastedCatalogEntry(pasted, pasteRules(shown)), steps: [] }
+    if (!entry.name) return
     event.preventDefault()
-    made(createEntry(shown.id, entry.name, entry.rows, entry.note))
+    made(createEntry(shown.id, entry.name, entry.rows, entry.note, entry.steps))
   }
   return (
     <form className="add" onSubmit={submit}>
@@ -288,8 +307,12 @@ function NewEntry({ wide }: { wide: boolean }) {
   )
 }
 
-function EntryPanel({ entry, rows, back }: { entry: Entry; rows: Row[]; back: boolean }) {
-  const { id: catalog, rowOrder, words } = useShown()
+function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; steps: Step[]; back: boolean }) {
+  const { id: catalog, rowOrder, words, steps: stepped } = useShown()
+  const table = useMemo(() => layoutSteps(rows.map((row) => row.id), steps), [rows, steps])
+  /** The step whose text and rows are open for changing, under the table. */
+  const [editingStep, setEditingStep] = useState<string | null>(null)
+  const stepOpen = steps.find((step) => step.id === editingStep) ?? null
   const [renaming, setRenaming] = useState(false)
   const [unfolded, setUnfolded] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -375,14 +398,37 @@ function EntryPanel({ entry, rows, back }: { entry: Entry; rows: Row[]; back: bo
       {rows.length === 0 && <p className="dim empty">{words.noRows}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onDragEnd}>
         <SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
-          <ul className="cat-rows">
-            {rows.map((row) => (
-              <RowLine key={row.id} row={row} />
+          {table.heads.length > 0 && (
+            <ul className="cat-heads">
+              {table.heads.map((head) => (
+                <li key={head.id}>
+                  <button type="button" aria-pressed={head.id === editingStep} aria-label={`Edit step: ${head.text}`} onClick={() => setEditingStep(head.id)}>
+                    {head.text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* With steps, the rows are the first column of a table and each step a cell of it, as tall as the rows it covers. */}
+          <ul
+            className={table.columns > 0 ? 'cat-rows stepped' : 'cat-rows'}
+            style={table.columns > 0 ? { gridTemplateColumns: `minmax(var(--cat-first), 1fr) repeat(${table.columns}, fit-content(12ch))` } : undefined}
+          >
+            {rows.map((row, at) => (
+              <RowLine key={row.id} row={row} line={table.columns > 0 ? at + 1 : undefined} />
+            ))}
+            {table.cells.map((cell) => (
+              <li key={cell.id} className="cat-step" style={{ gridRow: `${cell.from + 1} / ${cell.to + 2}`, gridColumn: `${cell.column + 2} / span ${cell.span}` }}>
+                <button type="button" aria-pressed={cell.id === editingStep} aria-label={`Edit step: ${cell.text}`} onClick={() => setEditingStep(cell.id)}>
+                  {cell.text}
+                </button>
+              </li>
             ))}
           </ul>
         </SortableContext>
       </DndContext>
       <AddRow entryId={entry.id} count={rows.length} follow={rowOrder === 'own'} />
+      {stepped && (rows.length > 0 || stepOpen) && <StepForm key={stepOpen?.id ?? 'new'} entryId={entry.id} rows={rows} step={stepOpen} onClose={() => setEditingStep(null)} />}
       {words.noteHeading && <h3 className="cat-sub">{words.noteHeading}</h3>}
       <EntryNote entry={entry} />
     </section>
@@ -390,7 +436,7 @@ function EntryPanel({ entry, rows, back }: { entry: Entry; rows: Row[]; back: bo
 }
 
 /** One row of an entry. Pressing it opens its two texts for editing, with the caret in the one that was pressed. */
-function RowLine({ row }: { row: Row }) {
+function RowLine({ row, line }: { row: Row; line?: number }) {
   const { layout, headings, rowOrder } = useShown()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: rowOrder !== 'own' })
   const [editing, setEditing] = useState<'label' | 'detail' | null>(null)
@@ -399,7 +445,7 @@ function RowLine({ row }: { row: Row }) {
     <li
       ref={setNodeRef}
       className={`cat-row${heading ? ' heading' : ''}${isDragging ? ' dragging' : ''}`}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{ transform: CSS.Translate.toString(transform), transition, gridRow: line }}
     >
       {editing ? (
         <RowEditor row={row} start={editing} onClose={() => setEditing(null)} />
@@ -517,7 +563,7 @@ function RowEditor({ row, start, onClose }: { row: Row; start: 'label' | 'detail
         onKeyDown={(event) => event.key === 'Escape' && drop()}
         onClick={() => {
           settled.current = true
-          deleteRow(catalog, row.id)
+          deleteRow(catalog, row.entryId, row.id)
         }}
       >
         delete
@@ -596,7 +642,116 @@ function AddRow({ entryId, count, follow }: { entryId: string; count: number; fo
   )
 }
 
-/** Whatever does not fit a row; for a recipe, its method. Saved when the field is left, or the screen is. */
+/**
+ * The fields a step of a recipe is given with: what is done, and the first and the last ingredient it is done
+ * to. Under the table it adds a step on Enter; for a step pressed in the table it changes that one, saved when
+ * focus leaves the fields or on Enter, with the way to delete it beside them. Escape saves nothing.
+ */
+function StepForm({ entryId, rows, step, onClose }: { entryId: string; rows: Row[]; step: Step | null; onClose: () => void }) {
+  const [text, setText] = useState(step?.text ?? '')
+  // null stands for the recipe's own end, so a new step covers all the ingredients there are when it is added.
+  const [from, setFrom] = useState<string | null>(step ? step.from || (step.to ? null : '') : null)
+  const [to, setTo] = useState<string | null>(step ? step.to || null : null)
+  const box = useRef<HTMLFormElement>(null)
+  const settled = useRef(false)
+  const at = (id: string | null) => rows.findIndex((row) => row.id === id)
+  const above = from === '' || rows.length === 0
+  const first = above ? '' : (rows[Math.max(0, at(from))]?.id ?? '')
+  const last = above ? '' : (rows[at(to) < 0 ? rows.length - 1 : at(to)]?.id ?? '')
+  const value = () => {
+    const clean = text.trim()
+    if (!clean) return null
+    return at(first) <= at(last) ? { text: clean, from: first, to: last } : { text: clean, from: last, to: first }
+  }
+  const write = () => {
+    const next = value()
+    if (step && next && (next.text !== step.text || next.from !== step.from || next.to !== step.to)) setStep(step.id, next)
+  }
+  const close = (save: boolean) => {
+    if (save && !settled.current) write()
+    settled.current = true
+    onClose()
+  }
+  const latest = useRef(write)
+  latest.current = write
+  useEffect(
+    () => () => {
+      if (!settled.current) latest.current()
+    },
+    [],
+  )
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (step) return close(true)
+    const next = value()
+    if (!next) return
+    addStep(entryId, next)
+    setText('')
+    setFrom(null)
+    setTo(null)
+  }
+  const name = (row: Row) => row.label || row.detail
+  return (
+    <form
+      className={step ? 'add cat-add-step changing' : 'add cat-add-step'}
+      ref={box}
+      onSubmit={submit}
+      onBlur={(event) => step && !box.current?.contains(event.relatedTarget) && close(true)}
+      onKeyDown={(event) => step && event.key === 'Escape' && close(false)}
+    >
+      <Icon name={step ? 'edit' : 'plus'} className="mark dim" />
+      <input
+        aria-label="Step"
+        placeholder="step: mix, bake 20 min"
+        value={text}
+        maxLength={MAX_LABEL}
+        autoFocus={step !== null}
+        enterKeyHint="done"
+        autoComplete="off"
+        onChange={(event) => setText(event.currentTarget.value)}
+      />
+      <span className="cat-span">
+        <select aria-label="From ingredient" value={first} onChange={(event) => setFrom(event.currentTarget.value)}>
+          <option value="">before the ingredients</option>
+          {rows.map((row) => (
+            <option key={row.id} value={row.id}>
+              {name(row)}
+            </option>
+          ))}
+        </select>
+        {!above && (
+          <>
+            <span className="dim">to</span>
+            <select aria-label="To ingredient" value={last} onChange={(event) => setTo(event.currentTarget.value)}>
+              {rows.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {name(row)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </span>
+      {step && (
+        <button
+          type="button"
+          className="del warn"
+          onClick={() => {
+            settled.current = true
+            deleteStep(step.id)
+            onClose()
+          }}
+        >
+          delete
+        </button>
+      )}
+      {/* Fields of more than one kind do not send a form on Enter by themselves. */}
+      <button type="submit" hidden />
+    </form>
+  )
+}
+
+/** Whatever does not fit a row; for a recipe, its notes or its method in words. Saved when the field is left, or the screen is. */
 function EntryNote({ entry }: { entry: Entry }) {
   const { id: catalog, maxNote, words } = useShown()
   const [note, setNote] = useState(entry.note)

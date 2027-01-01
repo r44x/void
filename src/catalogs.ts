@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CATALOGS, type CatalogId } from '../shared/catalogs.ts'
+import { CATALOGS, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
 import type { SyncRecord } from '../shared/records.ts'
 import { byPosition, planMove, positionAtEnd } from './order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
@@ -12,6 +12,10 @@ export type Entry = { id: string; name: string; note: string; position: string }
 /** One row of an entry. Either text may be empty, never both. */
 export type Row = { id: string; entryId: string; label: string; detail: string; position: string }
 export type NewRow = { label: string; detail: string }
+/** A step of a recipe: what is done, and the first and last row it is done to (none for a step said before the rows). */
+export type Step = { id: string; entryId: string; text: string; from: string; to: string; position: string }
+/** A step of an entry that is being made with its rows: `from` and `to` count those rows from 0. */
+export type NewStep = { text: string; from: number | null; to: number | null }
 /** The user's own order, set by dragging, or by name. */
 export type Order = 'own' | 'name'
 
@@ -74,6 +78,45 @@ export function useRowsByEntry(catalog: CatalogId, order: Order): Map<string, Ro
   }, [catalog, records, order])
 }
 
+function toSteps(records: SyncRecord[]): Step[] {
+  const steps: Step[] = []
+  for (const { id, data } of records) {
+    if (typeof data.parentId === 'string' && typeof data.text === 'string' && data.text && typeof data.position === 'string') {
+      const end = (value: unknown) => (typeof value === 'string' ? value : '')
+      steps.push({ id, entryId: data.parentId, text: data.text, from: end(data.from), to: end(data.to), position: data.position })
+    }
+  }
+  return steps.sort(byPosition)
+}
+
+const currentSteps = (entryId: string) => toSteps(getCollection(RECIPE_STEPS)).filter((step) => step.entryId === entryId)
+
+/** Every recipe's steps, in the order they were given, keyed by recipe id. */
+export function useStepsByEntry(): Map<string, Step[]> {
+  const records = useCollection(RECIPE_STEPS)
+  return useMemo(() => {
+    const byEntry = new Map<string, Step[]>()
+    for (const step of toSteps(records)) {
+      const own = byEntry.get(step.entryId)
+      if (own) own.push(step)
+      else byEntry.set(step.entryId, [step])
+    }
+    return byEntry
+  }, [records])
+}
+
+export function addStep(entryId: string, step: { text: string; from: string; to: string }): void {
+  write(RECIPE_STEPS, newId(), { fields: { parentId: entryId, ...step, position: positionAtEnd(currentSteps(entryId)) } })
+}
+
+export function setStep(id: string, step: { text: string; from: string; to: string }): void {
+  write(RECIPE_STEPS, id, { fields: step })
+}
+
+export function deleteStep(id: string): void {
+  write(RECIPE_STEPS, id, { deleted: true })
+}
+
 /** The labels in use, the most used first: what to offer while a new one is typed. */
 export function knownLabels(rowsByEntry: Map<string, Row[]>): string[] {
   const counts = new Map<string, number>()
@@ -93,11 +136,20 @@ function rowChanges(catalog: CatalogId, entryId: string, rows: NewRow[], after: 
   })
 }
 
-/** A new entry at the end, with rows and a note if it comes with them. Gives back its id. */
-export function createEntry(catalog: CatalogId, name: string, rows: NewRow[] = [], note = ''): string {
+/** A new entry at the end, with rows, a note and steps if it comes with them. Gives back its id. */
+export function createEntry(catalog: CatalogId, name: string, rows: NewRow[] = [], note = '', steps: NewStep[] = []): string {
   const id = newId()
   const fields = { name, position: positionAtEnd(currentEntries(catalog)), ...(note ? { note } : {}) }
-  writeMany([{ collection: CATALOGS[catalog].entries, id, fields }, ...rowChanges(catalog, id, rows, [])])
+  const made = rowChanges(catalog, id, rows, [])
+  const after: { id: string; position: string }[] = []
+  const stepChanges = steps.map((step): Change => {
+    const stepId = newId()
+    const position = positionAtEnd(after)
+    after.push({ id: stepId, position })
+    const end = (at: number | null) => (at === null ? '' : (made[at]?.id ?? ''))
+    return { collection: RECIPE_STEPS, id: stepId, fields: { parentId: id, text: step.text, from: end(step.from), to: end(step.to), position } }
+  })
+  writeMany([{ collection: CATALOGS[catalog].entries, id, fields }, ...made, ...stepChanges])
   return id
 }
 
@@ -112,7 +164,8 @@ export function setEntryNote(catalog: CatalogId, id: string, note: string): void
 
 export function deleteEntry(catalog: CatalogId, id: string): void {
   const { entries, rows } = CATALOGS[catalog]
-  writeMany([...currentRows(catalog, id).map((row): Change => ({ collection: rows, id: row.id, deleted: true })), { collection: entries, id, deleted: true }])
+  const steps = catalog === 'recipes' ? currentSteps(id).map((step): Change => ({ collection: RECIPE_STEPS, id: step.id, deleted: true })) : []
+  writeMany([...steps, ...currentRows(catalog, id).map((row): Change => ({ collection: rows, id: row.id, deleted: true })), { collection: entries, id, deleted: true }])
 }
 
 export function moveEntry(catalog: CatalogId, id: string, toIndex: number): void {
@@ -128,8 +181,24 @@ export function setRow(catalog: CatalogId, id: string, row: NewRow): void {
   write(CATALOGS[catalog].rows, id, { fields: { label: row.label, [CATALOGS[catalog].detail]: row.detail } })
 }
 
-export function deleteRow(catalog: CatalogId, id: string): void {
-  write(CATALOGS[catalog].rows, id, { deleted: true })
+/** Deletes a row. A step that began or ended at it begins or ends at the row beside it; a step on it alone goes with it. */
+export function deleteRow(catalog: CatalogId, entryId: string, id: string): void {
+  const changes: Change[] = [{ collection: CATALOGS[catalog].rows, id, deleted: true }]
+  if (catalog === 'recipes') {
+    const rows = currentRows(catalog, entryId)
+    const at = new Map(rows.map((row, index) => [row.id, index]))
+    for (const step of currentSteps(entryId)) {
+      if (step.from !== id && step.to !== id) continue
+      // The ends as the table shows them: one that names no row stands for the recipe's own end.
+      const a = at.get(step.from) ?? 0
+      const b = at.get(step.to) ?? rows.length - 1
+      const [first, last] = [Math.min(a, b), Math.max(a, b)]
+      const gone = at.get(id)!
+      if (first === last) changes.push({ collection: RECIPE_STEPS, id: step.id, deleted: true })
+      else changes.push({ collection: RECIPE_STEPS, id: step.id, fields: { from: rows[first === gone ? first + 1 : first]!.id, to: rows[last === gone ? last - 1 : last]!.id } })
+    }
+  }
+  writeMany(changes)
 }
 
 export function moveRow(catalog: CatalogId, entryId: string, id: string, toIndex: number): void {

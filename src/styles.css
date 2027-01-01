@@ -1017,6 +1017,8 @@ main.view-catalog {
 .cat {
   /* How wide the column of parts is. A phone gives the models more of its width. */
   --cat-label: 12ch;
+  /* The least width the ingredients keep beside a recipe's steps. */
+  --cat-first: 130px;
 }
 
 .cat-entry,
@@ -1226,7 +1228,119 @@ main.view-catalog {
   font-weight: 500;
 }
 
-/* A word over the note, where the note is a part of the entry in its own right: a recipe's method. */
+/* ---- recipes: the steps, a table beside the ingredients ---- */
+
+/* What is said before the ingredients ("Preheat oven 180°C"): a band over the table. */
+.cat-heads li + li {
+  margin-top: 1px;
+}
+
+.cat-heads button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--raised);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The ingredients are the first column; each step is a cell as tall as the ingredients it brings together.
+   Lines are drawn as shadows, so two cells that meet share one line. A phone scrolls the table sideways. */
+.cat-rows.stepped {
+  display: grid;
+  overflow-x: auto;
+}
+
+.cat-rows.stepped > .cat-row {
+  grid-column: 1;
+  box-shadow: inset 0 -1px var(--rule);
+}
+
+.cat-step {
+  display: flex;
+  box-shadow:
+    inset 1px 0 var(--rule),
+    inset 0 -1px var(--rule),
+    0 -1px var(--rule);
+}
+
+.cat-step button {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: var(--small);
+  line-height: var(--small-line);
+  text-align: center;
+}
+
+.cat-step button[aria-pressed='true'],
+.cat-heads button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+/* The fields a step is given with: what is done, then the first and the last ingredient it is done to. */
+.cat-add-step {
+  flex-wrap: wrap;
+}
+
+.cat-add-step input {
+  flex: 1 1 160px;
+  min-height: var(--row);
+}
+
+.cat-add-step input:focus {
+  box-shadow: inset 0 -1px var(--accent);
+}
+
+.cat-span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cat-span select {
+  min-width: 0;
+  max-width: 18ch;
+  min-height: var(--row);
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  outline-offset: -2px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
+.cat-span select:focus {
+  border-bottom-color: var(--accent);
+}
+
+.cat-span option {
+  background: var(--bg);
+  color: var(--text);
+}
+
+@media (max-width: 767px) {
+  .cat-span {
+    flex-basis: 100%;
+    padding-left: 30px;
+  }
+
+  .cat-span select {
+    flex: 0 1 auto;
+    max-width: none;
+  }
+
+  .cat-step button {
+    padding: 8px 6px;
+  }
+}
+
+/* A word over the note, where the note is a part of the entry in its own right: a recipe's notes. */
 .cat-sub {
   margin: 24px 0 0;
   padding-bottom: 8px;
@@ -1268,6 +1382,7 @@ main.view-catalog {
 
   .cat {
     --cat-label: 15ch;
+    --cat-first: 200px;
     gap: 8px;
     height: calc(100dvh - 80px);
   }

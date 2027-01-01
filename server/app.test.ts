@@ -149,13 +149,26 @@ test('the export holds the lists with their tasks and the machines of Hardware w
     { collection: 'games', id: 'g2', ts: stamp(11), fields: { parentId: 'g1', label: 'Tetris', detail: 'boxed', position: 'a0' } },
     { collection: 'recipes', id: 'r1', ts: stamp(12), fields: { name: 'Pancakes', note: 'Mix. '.repeat(1000), position: 'a0' } },
     { collection: 'recipeIngredients', id: 'r2', ts: stamp(13), fields: { parentId: 'r1', label: 'flour', detail: '250 g', position: 'a0' } },
+    { collection: 'recipeIngredients', id: 'r3', ts: stamp(14), fields: { parentId: 'r1', label: 'milk', detail: '50 cl', position: 'a1' } },
+    { collection: 'recipeSteps', id: 's2', ts: stamp(15), fields: { parentId: 'r1', text: 'mix', from: 'r2', to: 'r3', position: 'a1' } },
+    { collection: 'recipeSteps', id: 's1', ts: stamp(16), fields: { parentId: 'r1', text: 'Heat the pan', from: '', to: '', position: 'a0' } },
   ])
   assert.equal(first.status, 200)
   assert.equal(first.body.refused, undefined)
   const exported = (await (await app.request('/api/export/todos.json')).json()) as { lists: unknown; hardware: unknown; games: unknown; gym: unknown; recipes: unknown }
   assert.deepEqual(exported.games, [{ name: 'Game Boy', rows: [{ label: 'Tetris', detail: 'boxed' }] }])
   assert.equal(exported.gym, undefined)
-  assert.deepEqual(exported.recipes, [{ name: 'Pancakes', note: 'Mix. '.repeat(1000), rows: [{ label: 'flour', detail: '250 g' }] }])
+  assert.deepEqual(exported.recipes, [
+    {
+      name: 'Pancakes',
+      note: 'Mix. '.repeat(1000),
+      rows: [
+        { label: 'flour', detail: '250 g' },
+        { label: 'milk', detail: '50 cl' },
+      ],
+      steps: [{ text: 'Heat the pan' }, { text: 'mix', from: 1, to: 2 }],
+    },
+  ])
   assert.deepEqual(exported.lists, [{ name: 'Main', tasks: [{ text: 'Tea', done: true }] }])
   assert.deepEqual(exported.hardware, [
     { name: 'ELIXR GB (Feb 2021)', parts: [{ label: 'Case', model: 'Cooler Master NR200P' }, { label: 'CPU', model: 'AMD Ryzen 5 5600X' }] },

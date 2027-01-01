@@ -30,6 +30,11 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   gymExercises: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   recipes: { name: 'string', note: 'string', position: 'string' },
   recipeIngredients: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
+  /**
+   * A step of a recipe (`parentId`), drawn beside the ingredients it brings together: `from` and `to` are the
+   * ids of the first and the last of them. A step with neither is said before the ingredients ("Preheat oven").
+   */
+  recipeSteps: { parentId: 'string', text: 'string', from: 'string', to: 'string', position: 'string' },
   /** Small key/value settings; the record id is the key. */
   settings: { value: 'string' },
   /** Whether an article has been read or saved; the record id is the article's id on the server. */

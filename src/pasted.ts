@@ -85,6 +85,63 @@ export function pastedCatalogEntry(pasted: string, rules: PasteRules): { name: s
   return { name, rows: pastedRows(rest.join('\n'), rules), note }
 }
 
+/** A cell of a table on the clipboard, as copied from a spreadsheet: what it says and how many rows and columns it is merged over. */
+export type PastedCell = { text: string; rowSpan: number; colSpan: number }
+/** A step of a pasted recipe. `from` and `to` count its rows from 0; a step with neither is said before the ingredients. */
+export type PastedStep = { text: string; from: number | null; to: number | null }
+
+/**
+ * A recipe copied from a spreadsheet where the steps are merged cells beside the ingredients they bring
+ * together. The first line is the name and the first column the ingredients; a cell of any other column is
+ * a step over the rows it is merged across, and a line merged across the whole table is said before the
+ * ingredients. Gives nothing for a table with no merged step: that one is rows of two texts, read as text.
+ */
+export function pastedRecipeTable(table: PastedCell[][], rules: PasteRules): { name: string; rows: PastedRow[]; steps: PastedStep[]; note: string } | null {
+  // Where each cell stands: a cell merged over rows takes its column in the lines below it too.
+  type Placed = PastedCell & { line: number; column: number }
+  const placed: Placed[] = []
+  const taken: boolean[][] = []
+  let width = 0
+  table.forEach((cells, line) => {
+    let column = 0
+    for (const cell of cells) {
+      while (taken[line]?.[column]) column++
+      const rowSpan = Math.max(1, Math.min(cell.rowSpan || 1, table.length - line))
+      const colSpan = Math.max(1, cell.colSpan || 1)
+      for (let down = 0; down < rowSpan; down++) for (let across = 0; across < colSpan; across++) (taken[line + down] ??= [])[column + across] = true
+      placed.push({ text: cell.text.replace(/\s+/g, ' ').trim(), rowSpan, colSpan, line, column })
+      column += colSpan
+      width = Math.max(width, column)
+    }
+  })
+  const said = placed.filter((cell) => cell.text)
+  const first = said[0]?.line
+  if (first === undefined || !said.some((cell) => cell.column > 0 && cell.rowSpan > 1)) return null
+  const name = said.filter((cell) => cell.line === first).map((cell) => cell.text).join(' ').slice(0, rules.maxName).trim()
+
+  const rows: PastedRow[] = []
+  const steps: PastedStep[] = []
+  /** Which row each line of the table became, for the lines that are an ingredient. */
+  const rowOf = new Map<number, number>()
+  const beside: Placed[] = []
+  for (const cell of said) {
+    if (cell.line <= first) continue
+    if (cell.column > 0) beside.push(cell)
+    else if (width > 1 && cell.colSpan >= width) steps.push({ text: cell.text.slice(0, rules.maxLabel).trim(), from: null, to: null })
+    else if (rows.length < MAX_PASTED) {
+      rowOf.set(cell.line, rows.length)
+      rows.push({ label: cell.text.slice(0, rules.maxLabel).trim(), detail: '' })
+    }
+  }
+  for (const cell of beside) {
+    const covered: number[] = []
+    for (let line = cell.line; line < cell.line + cell.rowSpan; line++) if (rowOf.has(line)) covered.push(rowOf.get(line)!)
+    const text = cell.text.slice(0, rules.maxLabel).trim()
+    steps.push(covered.length > 0 ? { text, from: covered[0]!, to: covered.at(-1)! } : { text, from: null, to: null })
+  }
+  return { name, rows, steps, note: '' }
+}
+
 /** Whether pasted text is several lines, and so several entries, rather than words for one. */
 export function isSeveralLines(pasted: string): boolean {
   return pasted.split(/\r\n|\r|\n/).filter((line) => line.trim()).length > 1

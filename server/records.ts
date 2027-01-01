@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CATALOGS } from '../shared/catalogs.ts'
+import { CATALOGS, RECIPE_STEPS } from '../shared/catalogs.ts'
 import { applyOp, emptyRecord, type Op, type SyncRecord } from '../shared/records.ts'
 import { getMeta, setMeta, type Db } from './db.ts'
 
@@ -86,7 +86,8 @@ type Exported = {
   gym?: ExportedEntry[]
   recipes?: ExportedEntry[]
 }
-type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string }[] }
+/** A recipe's steps say which rows they cover by number, from 1; a step with none is said before the rows. */
+type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string }[]; steps?: { text: string; from?: number; to?: number }[] }
 
 /** Every list with its tasks, and every catalogue's entries with their rows, in order, for the Export button. */
 export function exportTodos(db: Db): Exported {
@@ -102,11 +103,25 @@ export function exportTodos(db: Db): Exported {
   const catalogs: Record<string, unknown[]> = {}
   for (const [id, { entries, rows, parent, detail }] of Object.entries(CATALOGS)) {
     const all = inOrder(live(rows))
-    const found = inOrder(live(entries)).map((entry) => ({
-      name: String(entry.name ?? ''),
-      ...(typeof entry.note === 'string' && entry.note ? { note: entry.note } : {}),
-      [id === 'hardware' ? 'parts' : 'rows']: all.filter((row) => row[parent] === entry.id).map((row) => ({ label: String(row.label ?? ''), [detail]: String(row[detail] ?? '') })),
-    }))
+    const steps = id === 'recipes' ? inOrder(live(RECIPE_STEPS)) : []
+    const found = inOrder(live(entries)).map((entry) => {
+      const own = all.filter((row) => row[parent] === entry.id)
+      const number = (rowId: unknown, fallback: number) => (own.findIndex((row) => row.id === rowId) + 1 || fallback)
+      const said = steps
+        .filter((step) => step.parentId === entry.id)
+        .map((step) => {
+          const text = String(step.text ?? '')
+          if ((!step.from && !step.to) || own.length === 0) return { text }
+          const [a, b] = [number(step.from, 1), number(step.to, own.length)]
+          return { text, from: Math.min(a, b), to: Math.max(a, b) }
+        })
+      return {
+        name: String(entry.name ?? ''),
+        ...(typeof entry.note === 'string' && entry.note ? { note: entry.note } : {}),
+        [id === 'hardware' ? 'parts' : 'rows']: own.map((row) => ({ label: String(row.label ?? ''), [detail]: String(row[detail] ?? '') })),
+        ...(said.length > 0 ? { steps: said } : {}),
+      }
+    })
     if (found.length > 0) catalogs[id] = found
   }
   return {
