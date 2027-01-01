@@ -1168,6 +1168,27 @@ main.view-feeds {
   }
 }
 
+/* After a right click it is a small panel at the mouse, with the page left as it is behind it. */
+.sheet.at-point {
+  right: auto;
+  bottom: auto;
+  width: 280px;
+  margin: 0;
+  border: 1px solid var(--rule);
+}
+
+.sheet.at-point::backdrop {
+  background: none;
+}
+
+.sheet.at-point .sheet-body {
+  padding: 0 16px;
+}
+
+.sheet.at-point button {
+  min-height: 40px;
+}
+
 /* Mark all read, under the last article. */
 .stream-foot {
   padding: 16px 0 24px;

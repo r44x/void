@@ -73,12 +73,16 @@ const HOLD_SLACK = 10
 const articleUnder = (target: EventTarget): number | null =>
   Number((target as Element).closest?.<HTMLElement>('[data-article]')?.dataset.article) || null
 
+/** Which article's menu is asked for, and where the mouse was when it was: a held finger has no such place. */
+type MenuAsk = { id: number; at: { x: number; y: number } | null }
+
 /**
- * A finger held on an article asks for its menu. The handlers go on the list, not on each article.
- * The browser's own long-press (the link menu, or dragging the link away) is turned off for fingers
- * only: a mouse keeps its right-click menu.
+ * A finger held on an article asks for its menu, and so does a right click. The handlers go on the
+ * list, not on each article. The browser's own long-press (the link menu, or dragging the link away)
+ * is turned off for fingers, and its right-click menu gives way to VOID's; with Shift held, a browser
+ * that allows it shows its own.
  */
-function useHeldArticle(onHeld: (id: number) => void) {
+function useHeldArticle(onAsk: (ask: MenuAsk) => void) {
   const hold = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null)
   const finger = useRef(false)
   const held = useRef(false)
@@ -93,7 +97,7 @@ function useHeldArticle(onHeld: (id: number) => void) {
     held.current = true
     // A short buzz where the device has one. The browser refuses it before the first tap on the page, so it is not asked then.
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8)
-    onHeld(id)
+    onAsk({ id, at: null })
   }
   return {
     onPointerDown(event: PointerEvent) {
@@ -109,12 +113,16 @@ function useHeldArticle(onHeld: (id: number) => void) {
     },
     onPointerUp: letGo,
     onPointerCancel: letGo,
-    // Where the browser has a long-press of its own, this is how it announces it.
+    // A right click, the menu key, and where the browser has a long-press of its own, how it announces it.
     onContextMenu(event: MouseEvent) {
-      const id = finger.current ? articleUnder(event.target) : null
-      if (!id) return
+      const id = articleUnder(event.target)
+      if (!id || event.shiftKey) return
       event.preventDefault()
-      open(id)
+      if (finger.current) return open(id)
+      // The menu key gives no place: the menu then opens at the article itself.
+      const box = (event.target as Element).closest('[data-article]')!.getBoundingClientRect()
+      const keyed = event.clientX === 0 && event.clientY === 0
+      onAsk({ id, at: keyed ? { x: box.left + 16, y: box.top + 16 } : { x: event.clientX, y: event.clientY } })
     },
     onDragStart(event: SyntheticEvent) {
       if (finger.current) event.preventDefault()
@@ -251,9 +259,9 @@ function Stream({ saved }: { saved: boolean }) {
     stream.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [openId, wide])
 
-  const [menuId, setMenuId] = useState<number | null>(null)
-  const heldHandlers = useHeldArticle(setMenuId)
-  const menuArticle = menuId ? listed.find((article) => article.id === menuId) : undefined
+  const [menu, setMenu] = useState<MenuAsk | null>(null)
+  const heldHandlers = useHeldArticle(setMenu)
+  const menuArticle = menu ? listed.find((article) => article.id === menu.id) : undefined
   // Marked from its menu an article stays where it is, dimmed, like one that was opened: a slip can be taken back on the spot.
   const keep = (id: number) => setKept((before) => ({ scope, ids: new Set(before.scope === scope ? before.ids : NO_IDS).add(id) }))
 
@@ -377,8 +385,9 @@ function Stream({ saved }: { saved: boolean }) {
             article={menuArticle}
             feedTitle={feedTitles.get(menuArticle.feedId) ?? ''}
             mark={marks.get(menuArticle.id)}
+            at={menu?.at ?? null}
             onChange={() => keep(menuArticle.id)}
-            onClose={() => setMenuId(null)}
+            onClose={() => setMenu(null)}
           />
         )}
 
@@ -516,20 +525,42 @@ const Card = memo(function Card({ article, feedTitle, read, saved, selected, hre
   )
 })
 
+/** The room kept between the menu and the window's edge. */
+const MENU_EDGE = 8
+
 /**
- * What a held finger brings up: the two marks an article can carry, without opening it.
- * A sheet at the foot of a phone's screen; a tap beside it, or going back, puts it away.
+ * What a held finger or a right click brings up: the two marks an article can carry, without opening it.
+ * A sheet at the foot of a phone's screen, a small panel at the mouse after a right click; a tap
+ * beside it, or going back, puts it away.
  */
-function ArticleMenu(props: { article: ArticleMeta; feedTitle: string; mark: Mark | undefined; onChange: () => void; onClose: () => void }) {
-  const { article, feedTitle, mark, onChange, onClose } = props
+function ArticleMenu(props: {
+  article: ArticleMeta
+  feedTitle: string
+  mark: Mark | undefined
+  at: { x: number; y: number } | null
+  onChange: () => void
+  onClose: () => void
+}) {
+  const { article, feedTitle, mark, at, onChange, onClose } = props
   const dialog = useRef<HTMLDialogElement>(null)
+  // Before the place is worked out, so that it is measured as it will be shown.
+  useLayoutEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  // At the mouse, moved back inside the window where it would run over the edge.
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!at || !dialog.current) return
+    const box = dialog.current.getBoundingClientRect()
+    setPlace({
+      left: Math.max(MENU_EDGE, Math.min(at.x, innerWidth - box.width - MENU_EDGE)),
+      top: Math.max(MENU_EDGE, Math.min(at.y, innerHeight - box.height - MENU_EDGE)),
+    })
+  }, [at])
   // The finger that opened the sheet is still down. Lifting it must not count as a tap on whatever
   // the sheet has put under it, so a tap only counts once it has begun on the sheet.
   const begun = useRef(false)
   const meant = (event: MouseEvent) => begun.current || event.detail === 0
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
   const choose = (event: MouseEvent, act: () => void) => {
     if (!meant(event)) return
     act()
@@ -541,10 +572,17 @@ function ArticleMenu(props: { article: ArticleMeta; feedTitle: string; mark: Mar
   return (
     <dialog
       ref={dialog}
-      className="sheet"
+      className={at ? 'sheet at-point' : 'sheet'}
+      style={at ? (place ?? { left: at.x, top: at.y, visibility: 'hidden' }) : undefined}
       aria-label="This article"
       onClose={onClose}
       onPointerDown={() => (begun.current = true)}
+      // A right click beside the menu puts it away, as a click does, and brings up nothing else.
+      onContextMenu={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.target === event.currentTarget) onClose()
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget && meant(event)) onClose()
       }}
