@@ -1,3 +1,4 @@
+import { currentListSmalls } from '../todos.ts'
 import type { LocalDb } from '../sync/localDb.ts'
 import { onStoreChange } from '../sync/store.ts'
 import { dropShared, readInbox } from './inbox.ts'
@@ -47,7 +48,7 @@ export function startVision(db: LocalDb): void {
   let soon: ReturnType<typeof setTimeout> | undefined
   const keep = () => {
     clearTimeout(soon)
-    soon = setTimeout(() => void keepSmalls(currentItems()), 2_000)
+    soon = setTimeout(() => void keepSmalls([...currentItems().map((item) => item.small), ...currentListSmalls()]), 2_000)
   }
   onStoreChange(keep)
   addEventListener('online', keep)

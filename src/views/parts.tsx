@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
 import { isSeveralLines, pastedEntries } from '../pasted.ts'
-import { addTodo, addTodos, type Todo } from '../todos.ts'
+import { addPicture, addTodo, addTodos, type Todo } from '../todos.ts'
+import { fileUrl, smallUrl } from '../vision/item.ts'
+import { addPictures } from '../vision/uploads.ts'
+import { Uploads } from '../vision/Uploads.tsx'
 
 /** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
 export function InlineEdit(props: { initial: string; label: string; onCommit: (value: string) => void; onCancel: () => void }) {
@@ -50,11 +53,34 @@ export function Tick({ done }: { done: boolean }) {
   return <Icon name={done ? 'checkbox-on' : 'checkbox'} />
 }
 
-/** A task's text with its note under it, the note cut short after a few lines. */
-export function TodoText({ todo, lines }: { todo: Todo; lines: number }) {
+/**
+ * The picture of a line that is one: its small copy, in a frame of the picture's own shape so that nothing
+ * moves when it arrives. Without the server a picture this device has not kept shows as a word instead.
+ */
+export function TodoPicture({ todo }: { todo: Todo }) {
+  const [broken, setBroken] = useState(false)
+  const shape = todo.w > 0 && todo.h > 0 ? ({ '--ratio': todo.w / todo.h, '--w': `${todo.w}px` } as CSSProperties) : undefined
+  return (
+    <span className={shape ? 'todo-pic sized' : 'todo-pic'} style={shape}>
+      {broken ? (
+        <span className="dim">picture · needs the server</span>
+      ) : (
+        <img src={todo.small ? smallUrl(todo.small) : fileUrl(todo.file)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />
+      )}
+    </span>
+  )
+}
+
+/**
+ * A task's text with its note under it, the note cut short after a few lines. A line that is a picture
+ * shows it first, with its text as a caption; `caption` holds the caption's place while there is none,
+ * where pressing there is how the line is changed.
+ */
+export function TodoText({ todo, lines, caption = false }: { todo: Todo; lines: number; caption?: boolean }) {
   return (
     <>
-      <span className="todo-text">{todo.text}</span>
+      {todo.file && <TodoPicture todo={todo} />}
+      {todo.file && !todo.text ? caption && <span className="todo-text dim">add a caption</span> : <span className="todo-text">{todo.text}</span>}
       {todo.note && (
         <span className="todo-note" style={{ WebkitLineClamp: lines }}>
           {todo.note}
@@ -88,7 +114,8 @@ export function useFollowAdded(todos: Todo[]) {
 
 /**
  * The "add a task" line under a list ("add a note" under a notes list). Focus stays in it, so several tasks can be typed in a row.
- * Several lines pasted into it become that many tasks at once.
+ * Several lines pasted into it become that many tasks at once, and a pasted picture becomes a line of its own,
+ * once the server has it.
  */
 export function AddTodo(props: { listId: string; onAdded?: (id: string) => void; focus?: boolean; notes?: boolean }) {
   const { listId, onAdded, focus = false, notes = false } = props
@@ -109,6 +136,18 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
   // what was already typed goes with the first, where the caret was.
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text/plain')
+    // A copied picture. Words copied from a document often bring a picture of themselves along: those stay words.
+    const pictures = pasted.trim() ? [] : [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'))
+    if (pictures.length > 0) {
+      event.preventDefault()
+      addPictures(listId, pictures, (file) => {
+        if (file.kind !== 'image') return 'not a picture VOID can show'
+        const id = addPicture(listId, file)
+        if (!id) return 'its list is gone'
+        onAdded?.(id)
+      })
+      return
+    }
     if (!isSeveralLines(pasted)) return
     event.preventDefault()
     const field = event.currentTarget
@@ -122,6 +161,8 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
     setText('')
   }
   return (
+    <>
+    <Uploads where={listId} />
     <form className="add" onSubmit={submit}>
       <Icon name="plus" className="mark dim" />
       <input
@@ -136,5 +177,6 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
         onPaste={paste}
       />
     </form>
+    </>
   )
 }

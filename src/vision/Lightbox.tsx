@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '../icons.tsx'
-import { fileUrl, saveUrl, sizeWords, smallUrl, type Item } from './item.ts'
+import { fileUrl, saveUrl, sizeWords, smallUrl } from './item.ts'
+
+/** What is shown: an item of the wall, or a picture kept for a list, whose weight is not known here. */
+export type Picture = { id: string; file: string; small: string; w: number; h: number; name: string; size?: number }
 
 /**
  * A picture at its full size, over the whole window. The small picture shows at once and the
  * original comes in over it; without the server the small one is all there is. The arrow keys
- * step through the pictures of the wall.
+ * step through the pictures, where there are others to step to.
  */
-export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () => void; onStep: (by: -1 | 1) => void }) {
+export function Lightbox({ item, onClose, onStep }: { item: Picture; onClose: () => void; onStep?: (by: -1 | 1) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
@@ -27,15 +30,16 @@ export function Lightbox({ item, onClose, onStep }: { item: Item; onClose: () =>
         if (!(event.target as Element).closest('a, button')) dialog.current?.close()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowLeft') onStep(-1)
-        else if (event.key === 'ArrowRight') onStep(1)
+        if (event.key === 'ArrowLeft') onStep?.(-1)
+        else if (event.key === 'ArrowRight') onStep?.(1)
       }}
     >
       <p className="v-light-bar">
         <span className="v-light-name">
           {item.name}
           <span className="dim">
-            {known ? ` · ${item.w}×${item.h}` : ''} · {sizeWords(item.size)}
+            {known ? ` · ${item.w}×${item.h}` : ''}
+            {item.size === undefined ? '' : ` · ${sizeWords(item.size)}`}
             {noOriginal ? ' · the full size needs the server' : ''}
           </span>
         </span>

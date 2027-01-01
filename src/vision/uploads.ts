@@ -6,13 +6,15 @@ import { addFile } from './items.ts'
 
 /**
  * Files on their way to the server. A file goes up in pieces, one after another, and becomes an item
- * of the wall once the server has all of it. The queue lives in memory: closing VOID gives up on
+ * of the wall, or a picture in a list, once the server has all of it. The queue lives in memory: closing VOID gives up on
  * what was not sent, and a file that fails part-way starts from where the server says it got to, or
  * from the start. Without the server, files wait here.
  */
 
 export type Upload = {
   id: string
+  /** Where it is going: '' for the wall, or the id of a list. */
+  where: string
   name: string
   size: number
   sent: number
@@ -22,28 +24,43 @@ export type Upload = {
   error: string | null
 }
 
-type Job = Upload & { file: Blob; type: string; stop: AbortController; tries: number; gone?: () => void }
+type Job = Upload & {
+  file: Blob
+  type: string
+  stop: AbortController
+  tries: number
+  /** Puts the file where it was going, once the server has it. Words in return say why it could not be. */
+  done: (file: VisionFile) => string | void
+  gone?: () => void
+}
 
 const RETRY_AFTER_MS = [3_000, 10_000, 30_000]
 let jobs: Job[] = []
-let view: Upload[] = []
+let view = new Map<string, Upload[]>()
+const NONE: Upload[] = []
 const listeners = new Set<() => void>()
 let running = false
 let failures = 0
 let retry: ReturnType<typeof setTimeout> | undefined
 
 function emit() {
-  view = jobs.map(({ id, name, size, sent, state, error }) => ({ id, name, size, sent, state, error }))
+  view = new Map()
+  for (const { id, where, name, size, sent, state, error } of jobs) {
+    const there = view.get(where) ?? []
+    there.push({ id, where, name, size, sent, state, error })
+    view.set(where, there)
+  }
   for (const listener of listeners) listener()
 }
 
-export function useUploads(): Upload[] {
+/** The files on their way to one place: the wall, or a list by its id. */
+export function useUploads(where = ''): Upload[] {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => view,
+    () => view.get(where) ?? NONE,
   )
 }
 
@@ -53,10 +70,20 @@ const PIECE_MS = 5 * 60_000
 /** Queues files for the server. `gone` is called for each once it is on the wall, or will never be: refused, or taken off the queue. */
 export function addFiles(files: (Blob & { name?: string })[], gone?: () => void): void {
   // Each file goes to the top of the wall as it arrives, so the last of them is sent first: the first then ends up first.
-  for (const file of [...files].reverse()) {
+  queue([...files].reverse(), '', (file) => void addFile(file), gone)
+}
+
+/** Queues pictures for a list, in the order given. `done` is called for each with what the server kept, to put it in the list. */
+export function addPictures(listId: string, files: (Blob & { name?: string })[], done: (file: VisionFile) => string | void): void {
+  queue(files, listId, done)
+}
+
+function queue(files: (Blob & { name?: string })[], where: string, done: Job['done'], gone?: () => void): void {
+  for (const file of files) {
     const tooLarge = file.size > MAX_VISION_FILE
     jobs.push({
       id: newId(),
+      where,
       name: file.name || 'file',
       size: file.size,
       sent: 0,
@@ -66,6 +93,7 @@ export function addFiles(files: (Blob & { name?: string })[], gone?: () => void)
       type: file.type,
       stop: new AbortController(),
       tries: 0,
+      done,
       gone,
     })
     if (tooLarge || file.size === 0) gone?.()
@@ -151,7 +179,8 @@ async function run(): Promise<void> {
         failures = 0
         // Dropped while its last request was on the way: the file is on the server, where nothing points at it, and is cleared in time.
         if (!jobs.includes(job)) continue
-        addFile(file)
+        const problem = job.done(file)
+        if (problem) throw new Refused(problem)
         jobs = jobs.filter((candidate) => candidate !== job)
         job.gone?.()
       } catch (error) {

@@ -131,7 +131,7 @@ export function StatusSections() {
             </Row>
           )}
           {server.last?.vision !== undefined && (
-            <Row label="vision files">
+            <Row label="kept files">
               {server.last.vision.files === 0 ? (
                 <span className="dim">none</span>
               ) : (
@@ -174,7 +174,7 @@ export function StatusSections() {
             </a>
           </Row>
         </dl>
-        <p className="dim hint">The nightly backup holds the notes and links of Vision but not its files. The download above has all of it, files included.</p>
+        <p className="dim hint">The nightly backup holds the notes and links of Vision and the lists' text, but not Vision's files or the pictures in lists. The download above has all of those.</p>
         {server.reachable === false && <p className="dim hint">Downloads need the server, which is out of reach right now.</p>}
       </section>
 

@@ -8,7 +8,11 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   /** `kind` is "notes" for a list without checkboxes; a checklist has no such field, or "tasks". */
   lists: { name: 'string', position: 'string', kind: 'string' },
   /** `note` is free text kept under a task; a task without one has no such field, or an empty one. */
-  todos: { listId: 'string', text: 'string', note: 'string', done: 'boolean', position: 'string' },
+  /**
+   * A line of a list. One that is a picture has `file`, the picture's id on the server (kept with Vision's
+   * files, see /api/vision/file), `small`, the id of its small copy, and `w` and `h`, its size; its `text` may be empty.
+   */
+  todos: { listId: 'string', text: 'string', note: 'string', done: 'boolean', position: 'string', file: 'string', small: 'string', w: 'number', h: 'number' },
   /** Small key/value settings; the record id is the key. */
   settings: { value: 'string' },
   /** Whether an article has been read or saved; the record id is the article's id on the server. */

@@ -6,7 +6,7 @@ import { formatAge } from '../format.ts'
 import { useMediaQuery, useNow } from '../hooks.ts'
 import { Link } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
-import { setTodoDone, useLists, useMainListId, useTodosByList } from '../todos.ts'
+import { setTodoDone, todoName, useLists, useMainListId, useTodosByList } from '../todos.ts'
 import { AddTodo, Tick, TodoText, useFollowAdded } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
@@ -138,7 +138,7 @@ function Todos() {
           notes ? (
             // A note has nothing to tick: pressing it opens the list, where it can be changed.
             <li key={todo.id}>
-              <Link className={todo.note ? 'todo-tick tall' : 'todo-tick'} to={`/lists/${main.id}`}>
+              <Link className={todo.note || todo.file ? 'todo-tick tall' : 'todo-tick'} to={`/lists/${main.id}`} aria-label={todo.text ? undefined : todoName(todo)}>
                 <span className="bullet dim" aria-hidden="true" />
                 <span className="todo-label">
                   <TodoText todo={todo} lines={3} />
@@ -151,7 +151,8 @@ function Todos() {
                 type="button"
                 role="checkbox"
                 aria-checked={todo.done}
-                className={todo.note ? 'todo-tick tall' : 'todo-tick'}
+                aria-label={todo.text ? undefined : todoName(todo)}
+                className={todo.note || todo.file ? 'todo-tick tall' : 'todo-tick'}
                 onClick={() => setTodoDone(todo.id, !todo.done)}
               >
                 <span className="mark dim">

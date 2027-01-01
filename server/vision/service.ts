@@ -432,9 +432,24 @@ export function createVision(options: VisionOptions) {
       })
   }
 
+  /** The live lines of lists that are pictures, with the name of their list, in the order of the lists. */
+  function listPictures(): { list: string; data: Record<string, unknown> }[] {
+    const rows = db.prepare(`SELECT collection, id, data FROM records WHERE collection IN ('todos', 'lists') AND deleted = 0`).all() as { collection: string; id: string; data: string }[]
+    const parsed = rows.map((row) => ({ ...row, data: JSON.parse(row.data) as Record<string, unknown> }))
+    const lists = new Map(parsed.filter((row) => row.collection === 'lists').map((row) => [row.id, row.data]))
+    const key = (data: Record<string, unknown> | undefined) => String(data?.position ?? '')
+    return parsed
+      .filter((row) => row.collection === 'todos' && typeof row.data.file === 'string')
+      .sort((a, b) => {
+        const [x, y] = [key(lists.get(String(a.data.listId))) + ' ' + key(a.data), key(lists.get(String(b.data.listId))) + ' ' + key(b.data)]
+        return x === y ? (a.id < b.id ? -1 : 1) : x < y ? -1 : 1
+      })
+      .map((row) => ({ list: String(lists.get(String(row.data.listId))?.name ?? ''), data: row.data }))
+  }
+
   function pointedAt(): Set<string> {
     const ids = new Set<string>()
-    for (const { data } of items()) {
+    for (const { data } of [...items(), ...listPictures()]) {
       if (typeof data.file === 'string') ids.add(data.file)
       if (typeof data.small === 'string') ids.add(data.small)
     }
@@ -446,13 +461,13 @@ export function createVision(options: VisionOptions) {
     db.prepare('DELETE FROM vision_files WHERE id = ?').run(id)
   }
 
-  /** Call after items were deleted from the wall, with their ids: the files only they pointed at go too. */
-  function itemsDeleted(itemIds: string[]): void {
+  /** Call after items were deleted from the wall, or lines from a list, with their ids: the files only they pointed at go too. */
+  function itemsDeleted(itemIds: string[], collection: 'vision' | 'todos' = 'vision'): void {
     if (itemIds.length === 0) return
-    const read = db.prepare(`SELECT data FROM records WHERE collection = 'vision' AND id = ?`)
+    const read = db.prepare('SELECT data FROM records WHERE collection = ? AND id = ?')
     const kept = pointedAt()
     for (const itemId of itemIds) {
-      const row = read.get(itemId) as { data: string } | undefined
+      const row = read.get(collection, itemId) as { data: string } | undefined
       if (!row) continue
       const data = JSON.parse(row.data) as Record<string, unknown>
       for (const id of [data.file, data.small]) {
@@ -496,7 +511,8 @@ export function createVision(options: VisionOptions) {
 
   /**
    * Everything on the wall as one zip: `vision.json` lists the items in order, with their text, links and
-   * tags, and `files/` holds every kept file under its own name.
+   * tags, and `files/` holds every kept file under its own name. The pictures in lists come with it,
+   * under `lists/`, since they are kept in the same place and the nightly backup has none of them either.
    */
   function archive(): { name: string; stream: AsyncGenerator<Uint8Array> } {
     const taken = new Set<string>()
@@ -525,7 +541,16 @@ export function createVision(options: VisionOptions) {
       }
       return item
     })
-    const index = Buffer.from(JSON.stringify({ exportedAt: new Date(now()).toISOString(), items: listed }, null, 2))
+    const inLists = listPictures().flatMap(({ list, data }) => {
+      const row = typeof data.file === 'string' && FILE_ID.test(data.file) ? rowOf(data.file) : undefined
+      if (!row || row.kind === 'preview' || sizeOnDisk(whole(row.id)) !== row.size) return []
+      const path = `lists/${unique(row.name)}`
+      entries.push({ name: path, size: row.size, crc: row.crc, time: row.added_at, data: () => createReadStream(whole(row.id)) as AsyncIterable<Buffer> })
+      const line: Record<string, unknown> = { list, file: path }
+      for (const field of ['text', 'note']) if (typeof data[field] === 'string' && data[field] !== '') line[field] = data[field]
+      return [line]
+    })
+    const index = Buffer.from(JSON.stringify({ exportedAt: new Date(now()).toISOString(), items: listed, ...(inLists.length > 0 ? { lists: inLists } : {}) }, null, 2))
     return { name: `void-vision-${new Date(now()).toISOString().slice(0, 10)}.zip`, stream: zip([zipEntryFor('vision.json', index, now()), ...entries]) }
   }
 

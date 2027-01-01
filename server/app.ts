@@ -183,7 +183,10 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
     for (const op of parsed) {
       if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
     }
-    vision.itemsDeleted(parsed.filter((op) => op.collection === 'vision' && op.deleted).map((op) => op.id))
+    // What was deleted may have had a file: an item of the wall, or a picture in a list.
+    for (const collection of ['vision', 'todos'] as const) {
+      vision.itemsDeleted(parsed.filter((op) => op.collection === collection && op.deleted).map((op) => op.id), collection)
+    }
     const answer: SyncResponse = { epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) }
     if (refused.length > 0) answer.refused = refused
     return c.json(answer)

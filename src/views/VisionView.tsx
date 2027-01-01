@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useOnline } from '../hooks.ts'
-import { Icon } from '../icons.tsx'
 import { navigate, useQuery } from '../router.tsx'
 import { AddBox } from '../vision/AddBox.tsx'
 import { cleanTag, KIND_WORDS, KINDS, matches, tagCounts, type Filter, type Item, type Kind } from '../vision/item.ts'
@@ -9,7 +7,8 @@ import { ItemPanel } from '../vision/ItemPanel.tsx'
 import { Lightbox } from '../vision/Lightbox.tsx'
 import { NoteEditor } from '../vision/NoteEditor.tsx'
 import { stopPlaying, usePlaying } from '../vision/player.ts'
-import { addFiles, dropUpload, useUploads } from '../vision/uploads.ts'
+import { addFiles, useUploads } from '../vision/uploads.ts'
+import { Uploads } from '../vision/Uploads.tsx'
 import { Wall, type MenuAsk } from '../vision/Wall.tsx'
 import { Steady } from './parts.tsx'
 
@@ -24,39 +23,6 @@ function filterUrl(filter: Filter): string {
   for (const tag of filter.tags) query.append('tag', tag)
   const text = query.toString()
   return text ? `/vision?${text}` : '/vision'
-}
-
-function Uploads() {
-  const uploads = useUploads()
-  const online = useOnline()
-  if (uploads.length === 0) return null
-  return (
-    <ul className="v-uploads" aria-label="Files on their way to the server">
-      {uploads.map((upload) => (
-        <li key={upload.id} className={upload.state === 'failed' ? 'failed' : undefined}>
-          <Icon name="upload" className="dim" />
-          <span className="v-up-name">{upload.name}</span>
-          <span className={upload.state === 'failed' ? 'v-up-state warn' : 'v-up-state dim'}>
-            {upload.state === 'failed'
-              ? upload.error
-              : upload.state === 'sending'
-                ? `${Math.floor((upload.sent / Math.max(1, upload.size)) * 100)}%`
-                : online
-                  ? 'waiting'
-                  : 'waiting for the server'}
-          </span>
-          <button type="button" onClick={() => dropUpload(upload.id)}>
-            {upload.state === 'failed' ? 'dismiss' : 'cancel'}
-          </button>
-          {upload.state !== 'failed' && (
-            <span className="v-up-line">
-              <span style={{ transform: `scaleX(${upload.size > 0 ? upload.sent / upload.size : 0})` }} />
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 /** Stops what is playing once its item is no longer on the wall: deleted here, or on another device. */

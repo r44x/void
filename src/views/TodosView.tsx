@@ -34,6 +34,7 @@ import {
   setTodoDone,
   setTodoNote,
   setTodoText,
+  todoName,
   useLists,
   useMainListId,
   useTodosByList,
@@ -42,7 +43,8 @@ import {
 } from '../todos.ts'
 import { Icon } from '../icons.tsx'
 import { MAX_TEXT } from '../../shared/schema.ts'
-import { AddTodo, InlineEdit, Steady, Tick, TodoText, useFollowAdded } from './parts.tsx'
+import { AddTodo, InlineEdit, Steady, Tick, TodoPicture, TodoText, useFollowAdded } from './parts.tsx'
+import { Lightbox } from '../vision/Lightbox.tsx'
 
 const NO_TODOS: Todo[] = []
 
@@ -415,7 +417,10 @@ function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: todo.id })
   // Which of the task's two fields the caret starts in, or null while the task is only shown.
   const [editing, setEditing] = useState<'text' | 'note' | null>(null)
-  const tall = editing !== null || todo.note !== ''
+  // A picture is looked at large without going into the line.
+  const [large, setLarge] = useState(false)
+  const tall = editing !== null || todo.note !== '' || todo.file !== ''
+  const name = todoName(todo)
 
   return (
     <li
@@ -430,7 +435,7 @@ function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
           type="button"
           role="checkbox"
           aria-checked={todo.done}
-          aria-label={todo.text}
+          aria-label={name}
           className="mark dim"
           onClick={() => setTodoDone(todo.id, !todo.done)}
         >
@@ -443,14 +448,19 @@ function TodoRow({ todo, notes }: { todo: Todo; notes: boolean }) {
         <button
           type="button"
           className={todo.done && !notes ? 'todo-label done' : 'todo-label'}
-          aria-label={todo.note ? `Edit: ${todo.text}. Note: ${todo.note}` : `Edit: ${todo.text}`}
-          // A press on the note starts in the note.
-          onClick={(event) => setEditing((event.target as HTMLElement).closest('.todo-note') ? 'note' : 'text')}
+          aria-label={todo.note ? `Edit: ${name}. Note: ${todo.note}` : `Edit: ${name}`}
+          // A press on the note starts in the note, and one on a picture shows it large.
+          onClick={(event) => {
+            const on = event.target as HTMLElement
+            if (on.closest('.todo-pic img')) setLarge(true)
+            else setEditing(on.closest('.todo-note') ? 'note' : 'text')
+          }}
         >
-          <TodoText todo={todo} lines={notes ? 8 : 3} />
+          <TodoText todo={todo} lines={notes ? 8 : 3} caption />
         </button>
       )}
-      <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${todo.text}`}>
+      {large && <Lightbox item={{ id: todo.id, file: todo.file, small: todo.small, w: todo.w, h: todo.h, name }} onClose={() => setLarge(false)} />}
+      <button type="button" className="handle dim" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Reorder: ${name}`}>
         ::
       </button>
     </li>
@@ -482,8 +492,8 @@ function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolea
   const write = () => {
     const cleanText = text.trim()
     const cleanNote = note.trim()
-    // A task cannot lose its text: an emptied one keeps what it had.
-    if (cleanText && cleanText !== todo.text) setTodoText(todo.id, cleanText)
+    // A task cannot lose its text: an emptied one keeps what it had. A picture needs none, and can lose its caption.
+    if ((cleanText || todo.file) && cleanText !== todo.text) setTodoText(todo.id, cleanText)
     if (cleanNote !== todo.note) setTodoNote(todo.id, cleanNote)
   }
   const save = () => {
@@ -517,9 +527,11 @@ function TodoEditor({ todo, notes, start, onClose }: { todo: Todo; notes: boolea
   return (
     <>
     <div className="todo-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
+      {todo.file && <TodoPicture todo={todo} />}
       <input
         className="edit"
-        aria-label={notes ? 'Note title' : 'Task text'}
+        aria-label={todo.file ? 'Caption' : notes ? 'Note title' : 'Task text'}
+        placeholder={todo.file ? 'add a caption' : undefined}
         value={text}
         maxLength={MAX_TEXT}
         autoFocus={start === 'text'}

@@ -1,13 +1,21 @@
 import { useMemo } from 'react'
 import { byPosition, planMove, positionAtEnd } from './order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
+import type { VisionFile } from '../shared/protocol.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
 /** A list is a checklist ("tasks") or, without checkboxes, a place for notes. */
 export type ListKind = 'tasks' | 'notes'
 export type List = { id: string; name: string; position: string; kind: ListKind }
-/** `note` is the free text kept under a task, empty when it has none. */
-export type Todo = { id: string; listId: string; text: string; note: string; done: boolean; position: string }
+/**
+ * `note` is the free text kept under a task, empty when it has none. A line that is a picture has `file`,
+ * the picture's id on the server, `small`, the id of its small copy, and its size; its `text` is then a
+ * caption and may be empty.
+ */
+export type Todo = { id: string; listId: string; text: string; note: string; done: boolean; position: string; file: string; small: string; w: number; h: number }
+
+/** What to call a line where its text is wanted and a picture may have none. */
+export const todoName = (todo: Todo): string => todo.text || (todo.file ? 'picture' : '')
 
 const PINNED = 'pinnedList'
 
@@ -29,7 +37,19 @@ function toTodos(records: SyncRecord[]): Todo[] {
   for (const { id, data } of records) {
     if (typeof data.listId === 'string' && typeof data.text === 'string' && typeof data.position === 'string') {
       const note = typeof data.note === 'string' ? data.note : ''
-      todos.push({ id, listId: data.listId, text: data.text, note, done: data.done === true, position: data.position })
+      const size = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0)
+      todos.push({
+        id,
+        listId: data.listId,
+        text: data.text,
+        note,
+        done: data.done === true,
+        position: data.position,
+        file: typeof data.file === 'string' ? data.file : '',
+        small: typeof data.small === 'string' ? data.small : '',
+        w: size(data.w),
+        h: size(data.h),
+      })
     }
   }
   return todos.sort(byPosition)
@@ -110,6 +130,20 @@ export function addTodo(listId: string, text: string): string {
   const id = newId()
   write('todos', id, { fields: { listId, text, done: false, position: positionAtEnd(currentTodos(listId)) } })
   return id
+}
+
+/** Adds a picture the server has kept, at the end of a list. Null when the list has gone meanwhile. */
+export function addPicture(listId: string, file: VisionFile): string | null {
+  if (!currentLists().some((list) => list.id === listId)) return null
+  const id = newId()
+  const fields = { listId, text: '', done: false, position: positionAtEnd(currentTodos(listId)), file: file.id, small: file.small ?? '', w: file.w ?? 0, h: file.h ?? 0 }
+  write('todos', id, { fields })
+  return id
+}
+
+/** The small pictures the lists show, as ids, for keeping on this device. */
+export function currentListSmalls(): string[] {
+  return toTodos(getCollection('todos')).flatMap((todo) => (todo.small ? [todo.small] : []))
 }
 
 /** Adds several at once, at the end and in the order given. Gives back their ids. */

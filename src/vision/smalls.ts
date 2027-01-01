@@ -1,25 +1,26 @@
-import { smallUrl, type Item } from './item.ts'
+import { smallUrl } from './item.ts'
 
 /**
- * Keeps the small picture of every item on this device, so the wall shows its pictures offline.
+ * Keeps the small picture of every item on this device, so the wall and the lists show their pictures offline.
+ * It is handed the ids of all the small pictures there are, and lets go of the others.
  * The service worker serves /api/vision/small/ from this same cache (see sw.ts).
  */
 
 export const SMALL_CACHE = 'void-vision'
 
 let running = false
-let again: Item[] | null = null
+let again: string[] | null = null
 
-export async function keepSmalls(items: Item[]): Promise<void> {
+export async function keepSmalls(ids: string[]): Promise<void> {
   if (!('caches' in globalThis)) return
   if (running) {
-    again = items
+    again = ids
     return
   }
   running = true
   try {
     const cache = await caches.open(SMALL_CACHE)
-    const wanted = new Set(items.filter((item) => item.small).map((item) => new URL(smallUrl(item.small), location.origin).href))
+    const wanted = new Set(ids.filter(Boolean).map((id) => new URL(smallUrl(id), location.origin).href))
     const held = new Set<string>()
     for (const request of await cache.keys()) {
       if (wanted.has(request.url)) held.add(request.url)
