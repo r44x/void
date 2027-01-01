@@ -37,6 +37,7 @@ import { Icon } from '../icons.tsx'
 import { fileUrl } from '../vision/item.ts'
 import { Lightbox } from '../vision/Lightbox.tsx'
 import { addClip, dropUpload, useUploads } from '../vision/uploads.ts'
+import { EntryIcon } from './EntryIcon.tsx'
 import { isSeveralLines, pastedCatalogEntry, pastedRecipeTable, pastedRows, pastedWardrobe, type PasteRules } from '../pasted.ts'
 import { tableFromHtml } from '../pastedTable.ts'
 import { Link, navigate } from '../router.tsx'
@@ -330,6 +331,7 @@ function EntryRow({ entry, rows, current, wide, sheet }: { entry: Entry; rows: n
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id, disabled: entryOrder !== 'own' })
   return (
     <li ref={setNodeRef} className={isDragging ? 'cat-entry dragging' : 'cat-entry'} style={{ transform: CSS.Translate.toString(transform), transition }}>
+      <EntryIcon catalog={catalog} entry={entry} />
       {/* Beside the list, going from one entry to the next leaves no trail of steps for "back" to walk through. */}
       <Link to={`/lists/${catalog}/${entry.id}`} replace={wide} state={wide ? undefined : FROM_LIST} aria-current={current ? 'true' : undefined} draggable={false} onClick={sheet ? () => showInSheet(entry.id) : undefined}>
         <Steady className="cat-name">{entry.name}</Steady>

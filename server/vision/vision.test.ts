@@ -398,6 +398,39 @@ test('the clip of an exercise is kept while its row is, goes with it, and comes 
   assert.equal(vision.usage().files, 0)
 })
 
+test('a picture that is the icon of an entry is kept while it is, goes with the entry, and comes with the archive', async (t) => {
+  let clock = Date.UTC(2026, 0, 1)
+  const { upload, sync, app, vision } = setup(t, { now: () => clock })
+  const png = await photo(128, 128)
+  await upload('dddddddd01', 'icon.png', png)
+  await upload('dddddddd02', 'icon.png', png)
+  const res = await sync([
+    { collection: 'gamePlatforms', id: 'gb', ts: stamp(1), fields: { name: 'Game Boy', position: 'a0', icon: '', file: 'dddddddd01', small: 'dddddddd01' } },
+    { collection: 'wardrobe', id: 'shoes', ts: stamp(2), fields: { name: 'Shoes', position: 'a0', icon: '', file: 'dddddddd02', small: 'dddddddd02' } },
+    { collection: 'recipes', id: 'soup', ts: stamp(3), fields: { name: 'Soup', position: 'a0', icon: '🍲', file: '', small: '' } },
+  ])
+  assert.equal(res.status, 200)
+
+  clock += 30 * 24 * 60 * 60 * 1000
+  assert.equal(vision.sweep(), 0, 'an entry points at each of them')
+  assert.equal((await app.request('/api/vision/small/dddddddd01')).status, 200)
+  const files = unzip(Buffer.from(await (await app.request('/api/vision/archive.zip')).arrayBuffer()))
+  assert.deepEqual(JSON.parse(files.get('vision.json')!.toString()).icons, [
+    { of: 'Game Boy', in: 'games', file: 'icons/icon.png' },
+    { of: 'Shoes', in: 'wardrobe', file: 'icons/icon (2).png' },
+  ])
+
+  // An icon replaced by an emoji leaves its file to the sweep; an entry deleted takes its file with it.
+  await sync([{ collection: 'gamePlatforms', id: 'gb', ts: stamp(10), fields: { icon: '🎮', file: '', small: '' } }])
+  assert.equal((await app.request('/api/vision/file/dddddddd01')).status, 200)
+  clock += 8 * 24 * 60 * 60 * 1000
+  assert.equal(vision.sweep(), 1)
+  assert.equal((await app.request('/api/vision/file/dddddddd01')).status, 404)
+  await sync([{ collection: 'wardrobe', id: 'shoes', ts: stamp(11), deleted: true }])
+  assert.equal((await app.request('/api/vision/file/dddddddd02')).status, 404)
+  assert.equal(vision.usage().files, 0)
+})
+
 test('files nothing points at are cleared after a week, stopped uploads after a day', async (t) => {
   let clock = Date.UTC(2026, 0, 1)
   const { upload, piece, sync, app, vision, dir } = setup(t, { now: () => clock })

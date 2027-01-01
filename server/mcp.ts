@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { Parser } from 'htmlparser2'
-import { CATALOGS, COUNTED_ROWS, countOf, flagOf, FLAGS, MAX_COUNT, MAX_ENTRY_NAME, MAX_LABEL, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
+import { CATALOGS, COUNTED_ROWS, countOf, flagOf, FLAGS, iconOf, MAX_COUNT, MAX_ENTRY_NAME, MAX_LABEL, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
 import { Clock } from '../shared/hlc.ts'
 import { ARTICLE_WINDOW } from '../shared/limits.ts'
 import { byPosition, planMove, positionAtEnd, type Positioned } from '../shared/order.ts'
@@ -101,6 +101,7 @@ const CATALOG = {
   description:
     'Which catalogue. Each holds entries with rows of a label and a detail. hardware: machines; part and model. games: platforms; game title and note. gym: programs; exercise and sets x reps (a row marked "clip" has a picture or video of the movement, which the user adds in VOID). recipes: recipes; ingredient and amount. wardrobe: categories of clothes; item and size, with a count (how many; 0 for one that is wanted and not owned) and an optional flag (improve, find, give, todo).',
 }
+const ICON = { type: 'string', description: 'One emoji shown before the entry\'s name in its list. Empty takes the icon away, also one that is a picture the user chose in VOID (read back as "iconPicture").' }
 const COUNT = { type: 'integer', minimum: 0, maximum: MAX_COUNT, description: 'Wardrobe only: how many there are. Left out on a new row: 1.' }
 const FLAG = { type: 'string', enum: [...FLAGS, ''], description: 'Wardrobe only: what is to be done about the item. Empty takes the flag away.' }
 const ROWS = {
@@ -254,6 +255,15 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
     return { ...(count !== undefined ? { count } : fresh ? { count: 1 } : {}), ...(word !== undefined ? { flag: flagOf(word) } : fresh ? { flag: '' } : {}) }
   }
 
+  /** The fields an icon given in words sets: the character, and no picture. Nothing given: nothing. */
+  function iconFields(args: Args): Fields {
+    const typed = text(args, 'icon')
+    if (typed === undefined) return {}
+    const icon = iconOf(typed)
+    if (typed && (!icon || icon !== typed)) throw new ToolProblem('"icon" must be one emoji, or empty.')
+    return { icon, file: '', small: '' }
+  }
+
   function entryOut(catalog: CatalogId, entry: Rec, rows: Rec[], steps: Rec[]) {
     const { parent, detail } = CATALOGS[catalog]
     const own = rows.filter((row) => row[parent] === entry.id)
@@ -269,6 +279,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
     return {
       id: entry.id,
       name: String(entry.name ?? ''),
+      ...(entry.file ? { iconPicture: true } : iconOf(entry.icon) ? { icon: iconOf(entry.icon) } : {}),
       ...(entry.note ? { note: String(entry.note) } : {}),
       rows: own.map((row) => ({
         id: row.id,
@@ -461,6 +472,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
         {
           catalog: CATALOG,
           name: TEXT,
+          icon: ICON,
           note: { ...TEXT, description: 'Free text under the entry.' },
           rows: ROWS,
           steps: {
@@ -486,15 +498,16 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
           const ends = stepEnds(step, rowIds) ?? { from: '', to: '' }
           return { collection: RECIPE_STEPS, id: newId(), fields: { parentId: id, text: needed(step, 'text'), ...ends, position: positions[i]! } }
         })
-        write([{ collection: entries, id, fields: { name, position: positionAtEnd(all(entries)), ...(note ? { note } : {}) } }, ...rows, ...steps])
+        const icon = iconFields(args).icon
+        write([{ collection: entries, id, fields: { name, position: positionAtEnd(all(entries)), ...(note ? { note } : {}), ...(icon ? { icon } : {}) } }, ...rows, ...steps])
         return { id, name, rows: rows.length, steps: steps.length }
       },
     },
     {
       name: 'catalog_entry_update',
       title: 'Change an entry of a catalogue',
-      description: 'Renames an entry, sets its note (an empty note takes it away), or moves it among the entries. Recipes are shown by name, so moving one shows nothing. Only what is given changes.',
-      inputSchema: object({ catalog: CATALOG, entry: { ...TEXT, description: 'The id or the name of the entry.' }, name: TEXT, note: TEXT, index: INDEX }, ['catalog', 'entry']),
+      description: 'Renames an entry, sets its note (an empty note takes it away) or its icon, or moves it among the entries. Recipes are shown by name, so moving one shows nothing. Only what is given changes.',
+      inputSchema: object({ catalog: CATALOG, entry: { ...TEXT, description: 'The id or the name of the entry.' }, name: TEXT, icon: ICON, note: TEXT, index: INDEX }, ['catalog', 'entry']),
       run: (args) => {
         const catalog = catalogOf(args)
         const { entries } = CATALOGS[catalog]
@@ -504,7 +517,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
         if (name === '') throw new ToolProblem('An entry needs a name.')
         const siblings = all(entries)
         const index = whole(args, 'index', 0, siblings.length)
-        const fields: Fields = { ...(name ? { name } : {}), ...(note !== undefined ? { note } : {}) }
+        const fields: Fields = { ...(name ? { name } : {}), ...(note !== undefined ? { note } : {}), ...iconFields(args) }
         write([...(Object.keys(fields).length > 0 ? [{ collection: entries, id: entry.id, fields }] : []), ...(index === undefined ? [] : moved(entries, siblings, entry.id, index))])
         return { id: entry.id, name: name || String(entry.name ?? '') }
       },

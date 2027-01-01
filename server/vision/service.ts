@@ -464,9 +464,18 @@ export function createVision(options: VisionOptions) {
       })
   }
 
+  /** The live entries of catalogues whose icon is a picture, with the catalogue they are in. */
+  function entryIcons(): { catalog: string; data: Record<string, unknown> }[] {
+    return Object.entries(CATALOGS).flatMap(([catalog, { entries }]) =>
+      liveRecords(db, entries)
+        .filter((entry) => typeof entry.file === 'string' && entry.file !== '')
+        .map((entry) => ({ catalog, data: entry as Record<string, unknown> })),
+    )
+  }
+
   function pointedAt(): Set<string> {
     const ids = new Set<string>()
-    for (const { data } of [...items(), ...listPictures(), ...rowClips()]) {
+    for (const { data } of [...items(), ...listPictures(), ...rowClips(), ...entryIcons()]) {
       if (typeof data.file === 'string') ids.add(data.file)
       if (typeof data.small === 'string') ids.add(data.small)
     }
@@ -478,7 +487,7 @@ export function createVision(options: VisionOptions) {
     db.prepare('DELETE FROM vision_files WHERE id = ?').run(id)
   }
 
-  /** Call after items were deleted from the wall, lines from a list or rows that may carry a clip, with their ids: the files only they pointed at go too. */
+  /** Call after items were deleted from the wall, lines from a list, rows that may carry a clip or entries that may carry an icon, with their ids: the files only they pointed at go too. */
   function itemsDeleted(itemIds: string[], collection = 'vision'): void {
     if (itemIds.length === 0) return
     const read = db.prepare('SELECT data FROM records WHERE collection = ? AND id = ?')
@@ -529,7 +538,7 @@ export function createVision(options: VisionOptions) {
   /**
    * Everything on the wall as one zip: `vision.json` lists the items in order, with their text, links and
    * tags, and `files/` holds every kept file under its own name. The pictures in lists come with it,
-   * under `lists/`, and the clips of exercises under `clips/`, since they are kept in the same place and the nightly backup has none of them either.
+   * under `lists/`, the clips of exercises under `clips/` and the pictures that are icons of entries under `icons/`, since they are kept in the same place and the nightly backup has none of them either.
    */
   function archive(): { name: string; stream: AsyncGenerator<Uint8Array> } {
     const taken = new Set<string>()
@@ -574,8 +583,25 @@ export function createVision(options: VisionOptions) {
       entries.push({ name: path, size: row.size, crc: row.crc, time: row.added_at, data: () => createReadStream(whole(row.id)) as AsyncIterable<Buffer> })
       return [{ of: entry, row: String(data.label ?? ''), file: path }]
     })
+    const icons = entryIcons().flatMap(({ catalog, data }) => {
+      const row = typeof data.file === 'string' && FILE_ID.test(data.file) ? rowOf(data.file) : undefined
+      if (!row || row.kind === 'preview' || sizeOnDisk(whole(row.id)) !== row.size) return []
+      const path = `icons/${unique(row.name)}`
+      entries.push({ name: path, size: row.size, crc: row.crc, time: row.added_at, data: () => createReadStream(whole(row.id)) as AsyncIterable<Buffer> })
+      return [{ of: String(data.name ?? ''), in: catalog, file: path }]
+    })
     const index = Buffer.from(
-      JSON.stringify({ exportedAt: new Date(now()).toISOString(), items: listed, ...(inLists.length > 0 ? { lists: inLists } : {}), ...(clips.length > 0 ? { clips } : {}) }, null, 2),
+      JSON.stringify(
+        {
+          exportedAt: new Date(now()).toISOString(),
+          items: listed,
+          ...(inLists.length > 0 ? { lists: inLists } : {}),
+          ...(clips.length > 0 ? { clips } : {}),
+          ...(icons.length > 0 ? { icons } : {}),
+        },
+        null,
+        2,
+      ),
     )
     return { name: `void-vision-${new Date(now()).toISOString().slice(0, 10)}.zip`, stream: zip([zipEntryFor('vision.json', index, now()), ...entries]) }
   }

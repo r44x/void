@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CATALOGS, CLIP_ROWS, COUNTED_ROWS, countOf, flagOf, RECIPE_STEPS, type CatalogId, type Flag } from '../shared/catalogs.ts'
+import { CATALOGS, CLIP_ROWS, COUNTED_ROWS, countOf, ENTRY_COLLECTIONS, flagOf, iconOf, RECIPE_STEPS, type CatalogId, type Flag } from '../shared/catalogs.ts'
 import type { SyncRecord } from '../shared/records.ts'
 import { byPosition, planMove, positionAtEnd } from '../shared/order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
@@ -8,7 +8,8 @@ import { getCollection, newId, useCollection, write, writeMany, type Change } fr
  * The catalogues among the sub views of Lists (Hardware, Games, Gym, Recipes): each holds entries, and each
  * entry rows of two texts. An entry's name carries whatever else is to be said of it as a whole.
  */
-export type Entry = { id: string; name: string; note: string; position: string }
+/** An entry's icon is a character (`icon`) or a picture the server keeps (`file`, with its small copy); both empty: none. */
+export type Entry = { id: string; name: string; note: string; position: string; icon: string; file: string; small: string }
 /** A row's clip: the file the server keeps, its small picture if any, its size where known, and whether it moves as a picture or plays as a video. */
 export type RowClip = { file: string; small: string; w: number; h: number; clip: 'image' | 'video' }
 /**
@@ -55,7 +56,16 @@ function toEntries(records: SyncRecord[]): Entry[] {
   const entries: Entry[] = []
   for (const { id, data } of records) {
     if (typeof data.name === 'string' && typeof data.position === 'string') {
-      entries.push({ id, name: data.name, note: typeof data.note === 'string' ? data.note : '', position: data.position })
+      const file = typeof data.file === 'string' ? data.file : ''
+      entries.push({
+        id,
+        name: data.name,
+        note: typeof data.note === 'string' ? data.note : '',
+        position: data.position,
+        icon: file ? '' : iconOf(data.icon),
+        file,
+        small: file && typeof data.small === 'string' ? data.small : '',
+      })
     }
   }
   return entries.sort(byPosition)
@@ -222,6 +232,20 @@ export function addRows(catalog: CatalogId, entryId: string, rows: NewRow[]): vo
 
 export function setRow(catalog: CatalogId, id: string, row: NewRow): void {
   write(CATALOGS[catalog].rows, id, { fields: { label: row.label, [CATALOGS[catalog].detail]: row.detail, ...countedFields(catalog, row) } })
+}
+
+/**
+ * Gives an entry its icon: a character, or a picture the server keeps. With null it has none. The file of a
+ * picture taken away or replaced is cleared by the server in time.
+ */
+export function setEntryIcon(catalog: CatalogId, id: string, icon: { icon: string } | { file: string; small: string } | null): void {
+  const fields = icon && 'file' in icon ? { icon: '', file: icon.file, small: icon.small } : { icon: iconOf(icon?.icon), file: '', small: '' }
+  write(CATALOGS[catalog].entries, id, { fields })
+}
+
+/** The small copy of every picture that is an entry's icon, for keeping on this device. */
+export function currentIconSmalls(): string[] {
+  return ENTRY_COLLECTIONS.flatMap((collection) => getCollection(collection).flatMap(({ data }) => (typeof data.file === 'string' && data.file && typeof data.small === 'string' && data.small ? [data.small] : [])))
 }
 
 /** Gives a row its clip, or with null takes it away. The file of a clip taken away is cleared by the server in time. */

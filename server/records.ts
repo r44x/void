@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CATALOGS, COUNTED_ROWS, countOf, flagOf, RECIPE_STEPS } from '../shared/catalogs.ts'
+import { CATALOGS, COUNTED_ROWS, countOf, flagOf, iconOf, RECIPE_STEPS } from '../shared/catalogs.ts'
 import { applyOp, emptyRecord, type Op, type SyncRecord } from '../shared/records.ts'
 import { getMeta, setMeta, type Db } from './db.ts'
 
@@ -96,7 +96,7 @@ type Exported = {
   exportedAt: string
   lists: { name: string; tasks: { text: string; done: boolean }[] }[]
   /** The machines of Hardware with their rows. Left out while there are none. */
-  hardware?: { name: string; note?: string; parts: { label: string; model: string }[] }[]
+  hardware?: { name: string; icon?: string; note?: string; parts: { label: string; model: string }[] }[]
   /** The other catalogues (shared/catalogs.ts), each left out while it is empty: platforms, programs, recipes, with their rows. */
   games?: ExportedEntry[]
   gym?: ExportedEntry[]
@@ -104,7 +104,7 @@ type Exported = {
   wardrobe?: ExportedEntry[]
 }
 /** A recipe's steps say which rows they cover by number, from 1; a step with none is said before the rows. */
-type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string; count?: number; flag?: string }[]; steps?: { text: string; from?: number; to?: number }[] }
+type ExportedEntry = { name: string; icon?: string; note?: string; rows: { label: string; detail: string; count?: number; flag?: string }[]; steps?: { text: string; from?: number; to?: number }[] }
 
 /** Every list with its tasks, and every catalogue's entries with their rows, in order, for the Export button. */
 export function exportTodos(db: Db): Exported {
@@ -130,6 +130,8 @@ export function exportTodos(db: Db): Exported {
         })
       return {
         name: String(entry.name ?? ''),
+        // An icon that is a character. One that is a picture is a file, which the Vision archive has.
+        ...(iconOf(entry.icon) ? { icon: iconOf(entry.icon) } : {}),
         ...(typeof entry.note === 'string' && entry.note ? { note: entry.note } : {}),
         [id === 'hardware' ? 'parts' : 'rows']: own.map((row) => ({
           label: String(row.label ?? ''),

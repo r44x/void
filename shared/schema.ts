@@ -3,6 +3,12 @@ import type { Fields, Op } from './records.ts'
 
 type FieldType = 'string' | 'boolean' | 'number'
 
+/**
+ * An entry of a catalogue (see shared/catalogs.ts): its name, an optional note, and an optional icon, which is
+ * one character (`icon`) or a small picture kept with Vision's files (`file`, and `small`, its small copy).
+ */
+const ENTRY = { name: 'string', note: 'string', position: 'string', icon: 'string', file: 'string', small: 'string' } as const satisfies Record<string, FieldType>
+
 /** Every collection that syncs, and the fields each record may carry. */
 export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   /** `kind` is "notes" for a list without checkboxes; a checklist has no such field, or "tasks". */
@@ -14,7 +20,7 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
    */
   todos: { listId: 'string', text: 'string', note: 'string', done: 'boolean', position: 'string', file: 'string', small: 'string', w: 'number', h: 'number' },
   /** Hardware, a sub view of Lists: a machine, whose name says all there is to say of it as a whole, with an optional note. */
-  hardware: { name: 'string', note: 'string', position: 'string' },
+  hardware: { ...ENTRY },
   /** A row of a machine: which part (`label`) is which model. `hardwareId` is the machine's id. */
   hardwareParts: { hardwareId: 'string', label: 'string', model: 'string', position: 'string' },
   /**
@@ -24,17 +30,17 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
    * exercises (exercise, sets and reps), each of which may carry a clip of the movement (see CLIP_ROWS). Recipes: a recipe, whose `note` is
    * its method, and its ingredients (ingredient, amount).
    */
-  gamePlatforms: { name: 'string', note: 'string', position: 'string' },
+  gamePlatforms: { ...ENTRY },
   games: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
-  gymPrograms: { name: 'string', note: 'string', position: 'string' },
+  gymPrograms: { ...ENTRY },
   gymExercises: { parentId: 'string', label: 'string', detail: 'string', position: 'string', file: 'string', small: 'string', w: 'number', h: 'number', clip: 'string' },
-  recipes: { name: 'string', note: 'string', position: 'string' },
+  recipes: { ...ENTRY },
   recipeIngredients: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   /**
    * Wardrobe: categories of clothes ("Jackets/coats") and their items. An item's `label` is what it is and its
    * `detail` its size; `count` says how many there are and `flag` what is to be done about it (see COUNTED_ROWS).
    */
-  wardrobe: { name: 'string', note: 'string', position: 'string' },
+  wardrobe: { ...ENTRY },
   wardrobeItems: { parentId: 'string', label: 'string', detail: 'string', position: 'string', count: 'number', flag: 'string' },
   /**
    * A step of a recipe (`parentId`), drawn beside the ingredients it brings together: `from` and `to` are the

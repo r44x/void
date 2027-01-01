@@ -1,4 +1,4 @@
-import { currentClips } from '../catalogs.ts'
+import { currentClips, currentIconSmalls } from '../catalogs.ts'
 import { currentListSmalls } from '../todos.ts'
 import type { LocalDb } from '../sync/localDb.ts'
 import { onStoreChange } from '../sync/store.ts'
@@ -51,7 +51,7 @@ export function startVision(db: LocalDb): void {
     clearTimeout(soon)
     soon = setTimeout(() => {
       const clips = currentClips()
-      void keepSmalls([...currentItems().map((item) => item.small), ...currentListSmalls(), ...clips.map((clip) => clip.small)])
+      void keepSmalls([...currentItems().map((item) => item.small), ...currentListSmalls(), ...clips.map((clip) => clip.small), ...currentIconSmalls()])
       void keepClips(clips.map((clip) => clip.file))
     }, 2_000)
   }

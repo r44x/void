@@ -54,3 +54,20 @@ export function flagOf(word: unknown): Flag | '' {
 export function countOf(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(MAX_COUNT, Math.floor(value)) : 1
 }
+
+/**
+ * Every entry of a catalogue may carry an icon, shown before its name in the list: `icon`, one character
+ * (an emoji, as a rule), or a small square picture the user sent, kept with Vision's files as `file` and
+ * `small`. An entry has one or the other, or neither.
+ */
+export const ENTRY_COLLECTIONS: readonly string[] = Object.values(CATALOGS).map(({ entries }) => entries)
+
+/** An icon as kept: the first character of what was typed, as a reader counts characters, so an emoji made of several parts is one. */
+export function iconOf(typed: unknown): string {
+  if (typeof typed !== 'string') return ''
+  const clean = typed.trim()
+  if (!clean) return ''
+  const first = typeof Intl.Segmenter === 'function' ? (new Intl.Segmenter().segment(clean)[Symbol.iterator]().next().value?.segment ?? '') : (Array.from(clean)[0] ?? '')
+  // A run of joined parts longer than any emoji is not one.
+  return first.length <= 32 ? first : ''
+}
