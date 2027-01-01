@@ -107,6 +107,8 @@ From 768px the top bar and the pages share one frame, 1400px at most, centred in
 
 A task can carry a note, as in Google Tasks: free text shown smaller and dimmer under the task, cut short after three lines on the lists page and two on Home. Pressing a task opens its text and its note together (pressing the note starts in the note); both are saved when focus leaves the pair, on Enter in the text, or on Ctrl+Enter in the note, and Escape saves nothing. The note is a field of its own on the `todos` record, so a note written on one device and a rename or a tick made on another both survive. Emptying the note removes it.
 
+A web address in a task or in its note ("https://…", "http://…", "www.…") is a link: underlined, and opened in a tab of its own when pressed, on the lists page and on Home. Pressing anywhere else on the line still changes it, or ticks it on Home. The mark that ends a sentence after an address is not part of it (`textParts` in `src/links.ts`). Because a button may not hold links, a line is a `div` that acts as one (`pressedByKey` in `src/views/parts.tsx`).
+
 ## Addresses
 
 The lists are at `/lists` and `/lists/<list id>`. They were at `/todos` until 0.3.10; those addresses, with any `?add`, are sent on to the new ones, so old bookmarks and already-installed app shortcuts keep working.

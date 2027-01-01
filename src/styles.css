@@ -663,6 +663,24 @@ button.mark {
   text-align: left;
 }
 
+/*
+ * A line is pressed like a button and is not one, because a web address in its text is a link of its own:
+ * underlined, in the colour of the text around it.
+ */
+div.todo-label,
+div.todo-tick {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+a.in-text {
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
 .todo-label.done {
   color: var(--dim);
 }
@@ -770,11 +788,6 @@ button.mark {
 
 .todo-row > .bullet {
   margin-right: 12px;
-}
-
-a.todo-tick {
-  color: inherit;
-  text-decoration: none;
 }
 
 .todo-edit {
@@ -1830,10 +1843,10 @@ button:disabled {
   cursor: default;
 }
 
-/* Links and word-buttons light up under the pointer. Todo rows do not: a whole line changing colour is too loud. */
+/* Links and word-buttons light up under the pointer. Todo rows, which are neither, do not: a whole line changing colour is too loud. */
 @media (hover: hover) {
   a:hover,
-  button:not(:disabled, .todo-tick, .todo-label, .handle):hover {
+  button:not(:disabled, .handle):hover {
     color: var(--accent);
   }
 }

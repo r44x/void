@@ -4,10 +4,10 @@ import { useArticles, useFeeds } from '../feeds/store.ts'
 import { thumbUrl } from '../feeds/thumbs.ts'
 import { formatAge } from '../format.ts'
 import { useMediaQuery, useNow } from '../hooks.ts'
-import { Link } from '../router.tsx'
+import { Link, navigate } from '../router.tsx'
 import type { ArticleMeta } from '../sync/localDb.ts'
 import { setTodoDone, todoName, useLists, useMainListId, useTodosByList } from '../todos.ts'
-import { AddTodo, Tick, TodoText, useFollowAdded } from './parts.tsx'
+import { AddTodo, pressedByKey, Tick, TodoText, useFollowAdded } from './parts.tsx'
 import { WeatherPanel } from './WeatherView.tsx'
 
 /** More than a window shows at once: the column scrolls. */
@@ -136,24 +136,33 @@ function Todos() {
       <ul className="todo-list home-scroll" ref={listRef}>
         {todos.map((todo) =>
           notes ? (
-            // A note has nothing to tick: pressing it opens the list, where it can be changed.
+            // A note has nothing to tick: pressing it opens the list, where it can be changed. Neither kind of
+            // line is a link or a button, since its text may hold links of its own.
             <li key={todo.id}>
-              <Link className={todo.note || todo.file ? 'todo-tick tall' : 'todo-tick'} to={`/lists/${main.id}`} aria-label={todo.text ? undefined : todoName(todo)}>
+              <div
+                role="link"
+                tabIndex={0}
+                className={todo.note || todo.file ? 'todo-tick tall' : 'todo-tick'}
+                aria-label={todo.text ? undefined : todoName(todo)}
+                onClick={() => navigate(`/lists/${main.id}`)}
+                onKeyDown={pressedByKey(() => navigate(`/lists/${main.id}`))}
+              >
                 <span className="bullet dim" aria-hidden="true" />
                 <span className="todo-label">
                   <TodoText todo={todo} lines={3} />
                 </span>
-              </Link>
+              </div>
             </li>
           ) : (
             <li key={todo.id}>
-              <button
-                type="button"
+              <div
                 role="checkbox"
+                tabIndex={0}
                 aria-checked={todo.done}
                 aria-label={todo.text ? undefined : todoName(todo)}
                 className={todo.note || todo.file ? 'todo-tick tall' : 'todo-tick'}
                 onClick={() => setTodoDone(todo.id, !todo.done)}
+                onKeyDown={pressedByKey(() => setTodoDone(todo.id, !todo.done))}
               >
                 <span className="mark dim">
                   <Tick done={todo.done} />
@@ -161,7 +170,7 @@ function Todos() {
                 <span className={todo.done ? 'todo-label done' : 'todo-label'}>
                   <TodoText todo={todo} lines={2} />
                 </span>
-              </button>
+              </div>
             </li>
           ),
         )}

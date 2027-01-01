@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
+import { textParts } from '../links.ts'
 import { Link } from '../router.tsx'
 import type { CatalogId } from '../../shared/catalogs.ts'
 import { isSeveralLines, pastedEntries } from '../pasted.ts'
@@ -114,6 +115,34 @@ export function TodoPicture({ todo }: { todo: Todo }) {
 }
 
 /**
+ * A text in which every web address is a link that opens in a tab of its own. The line around it is
+ * pressed for something else (to change it, to tick it), so a press on the link stops at the link.
+ */
+export function Linked({ text }: { text: string }) {
+  return textParts(text).map((part, index) =>
+    typeof part === 'string' ? (
+      part
+    ) : (
+      <a key={index} className="in-text" href={part.href} target="_blank" rel="noopener noreferrer" draggable={false} onClick={(event) => event.stopPropagation()}>
+        {part.text}
+      </a>
+    ),
+  )
+}
+
+/**
+ * For a line that is pressed like a button and cannot be one, since a button may not hold the links that
+ * are in its text: Enter and Space press it, unless the key was for a link inside it.
+ */
+export function pressedByKey(press: () => void) {
+  return (event: KeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+    event.preventDefault()
+    press()
+  }
+}
+
+/**
  * A task's text with its note under it, the note cut short after a few lines. A line that is a picture
  * shows it first, with its text as a caption; `caption` holds the caption's place while there is none,
  * where pressing there is how the line is changed.
@@ -122,10 +151,14 @@ export function TodoText({ todo, lines, caption = false }: { todo: Todo; lines: 
   return (
     <>
       {todo.file && <TodoPicture todo={todo} />}
-      {todo.file && !todo.text ? caption && <span className="todo-text dim">add a caption</span> : <span className="todo-text">{todo.text}</span>}
+      {todo.file && !todo.text ? caption && <span className="todo-text dim">add a caption</span> : (
+        <span className="todo-text">
+          <Linked text={todo.text} />
+        </span>
+      )}
       {todo.note && (
         <span className="todo-note" style={{ WebkitLineClamp: lines }}>
-          {todo.note}
+          <Linked text={todo.note} />
         </span>
       )}
     </>
