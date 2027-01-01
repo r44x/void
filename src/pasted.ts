@@ -101,7 +101,6 @@ export function pastedRecipeTable(table: PastedCell[][], rules: PasteRules): { n
   type Placed = PastedCell & { line: number; column: number }
   const placed: Placed[] = []
   const taken: boolean[][] = []
-  let width = 0
   table.forEach((cells, line) => {
     let column = 0
     for (const cell of cells) {
@@ -111,7 +110,6 @@ export function pastedRecipeTable(table: PastedCell[][], rules: PasteRules): { n
       for (let down = 0; down < rowSpan; down++) for (let across = 0; across < colSpan; across++) (taken[line + down] ??= [])[column + across] = true
       placed.push({ text: cell.text.replace(/\s+/g, ' ').trim(), rowSpan, colSpan, line, column })
       column += colSpan
-      width = Math.max(width, column)
     }
   })
   const said = placed.filter((cell) => cell.text)
@@ -127,7 +125,9 @@ export function pastedRecipeTable(table: PastedCell[][], rules: PasteRules): { n
   for (const cell of said) {
     if (cell.line <= first) continue
     if (cell.column > 0) beside.push(cell)
-    else if (width > 1 && cell.colSpan >= width) steps.push({ text: cell.text.slice(0, rules.maxLabel).trim(), from: null, to: null })
+    // A first cell merged into the columns of the steps is no ingredient: it is said before them ("Preheat oven").
+    // It need not reach the table's last column, which a selection wider than the recipe moves further right.
+    else if (cell.colSpan > 1) steps.push({ text: cell.text.slice(0, rules.maxLabel).trim(), from: null, to: null })
     else if (rows.length < MAX_PASTED) {
       rowOf.set(cell.line, rows.length)
       rows.push({ label: cell.text.slice(0, rules.maxLabel).trim(), detail: '' })

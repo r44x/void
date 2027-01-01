@@ -140,6 +140,10 @@ test('a recipe copied from a spreadsheet brings its steps: merged cells beside t
     ],
     note: '',
   })
+  // A selection a column wider than the recipe: the line said before the ingredients no longer reaches the last column, and is still no ingredient.
+  const wider = crumble.map((line, at) => (at === 2 ? [...line, cell('')] : line))
+  assert.deepEqual(pastedRecipeTable(wider, rules('colon'))?.steps[0], { text: 'Preheat oven 180°C', from: null, to: null })
+  assert.equal(pastedRecipeTable(wider, rules('colon'))?.rows.length, 5)
   // Without a merged step it is a plain table of two texts, which is read as text instead.
   assert.equal(pastedRecipeTable([[cell('Carbonara')], [cell('Spaghetti'), cell('400 g')], [cell('Pecorino'), cell('60 g')]], rules('colon')), null)
   assert.equal(pastedRecipeTable([], rules('colon')), null)

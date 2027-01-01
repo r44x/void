@@ -418,11 +418,15 @@ function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; s
               <RowLine key={row.id} row={row} line={table.columns > 0 ? at + 1 : undefined} />
             ))}
             {table.cells.map((cell) => (
-              <li key={cell.id} className="cat-step" style={{ gridRow: `${cell.from + 1} / ${cell.to + 2}`, gridColumn: `${cell.column + 2} / span ${cell.span}` }}>
+              <li key={cell.id} className="cat-step" style={{ gridRow: `${cell.from + 1} / ${cell.to + 2}`, gridColumn: cell.column + 2 }}>
                 <button type="button" aria-pressed={cell.id === editingStep} aria-label={`Edit step: ${cell.text}`} onClick={() => setEditingStep(cell.id)}>
                   {cell.text}
                 </button>
               </li>
+            ))}
+            {/* The room no step takes is empty cells, so the lines of the table all join, as in a spreadsheet. */}
+            {table.gaps.map((gap) => (
+              <li key={`${gap.row}-${gap.column}`} className="cat-gap" aria-hidden="true" style={{ gridRow: gap.row + 1, gridColumn: `${gap.column + 2} / span ${gap.span}` }} />
             ))}
           </ul>
         </SortableContext>

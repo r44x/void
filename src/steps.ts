@@ -6,8 +6,11 @@
  *   flour  | mix | progressive | mix
  *   sugar  |     | mix         |
  *   egg    |     |             |
- *   milk   |                   |
- *   beer                       |
+ *   milk   |-----|             |
+ *   beer   |-------------------|
+ *
+ * As in a spreadsheet, a step is one column wide, and the room no step takes is drawn as empty cells:
+ * one for each run of free columns beside an ingredient, so every line of the table joins another.
  *
  * A step names the first and the last ingredient it covers, by id; one that names none is said before
  * the ingredients ("Preheat oven 180°C").
@@ -15,12 +18,15 @@
 export type StepRange = { id: string; text: string; from: string; to: string; position: string }
 
 /** A step's place in the table. Rows count the ingredients from 0, both ends included; columns count the steps' columns from 0. */
-export type StepCell = { id: string; text: string; from: number; to: number; column: number; span: number }
+export type StepCell = { id: string; text: string; from: number; to: number; column: number }
 
-export function layoutSteps(rowIds: string[], steps: StepRange[]): { heads: StepRange[]; cells: StepCell[]; columns: number } {
+/** Room beside one ingredient that no step takes: `span` columns from `column`. */
+export type StepGap = { row: number; column: number; span: number }
+
+export function layoutSteps(rowIds: string[], steps: StepRange[]): { heads: StepRange[]; cells: StepCell[]; gaps: StepGap[]; columns: number } {
   const sorted = [...steps].sort((a, b) => (a.position === b.position ? (a.id < b.id ? -1 : 1) : a.position < b.position ? -1 : 1))
   // With no ingredient to stand beside, every step is a line above.
-  if (rowIds.length === 0) return { heads: sorted, cells: [], columns: 0 }
+  if (rowIds.length === 0) return { heads: sorted, cells: [], gaps: [], columns: 0 }
   const index = new Map(rowIds.map((id, at) => [id, at]))
   const heads: StepRange[] = []
   const cells: StepCell[] = []
@@ -32,7 +38,7 @@ export function layoutSteps(rowIds: string[], steps: StepRange[]): { heads: Step
     // An end that names an ingredient that is gone falls back to the recipe's own end.
     const a = index.get(step.from) ?? 0
     const b = index.get(step.to) ?? rowIds.length - 1
-    cells.push({ id: step.id, text: step.text, from: Math.min(a, b), to: Math.max(a, b), column: 0, span: 1 })
+    cells.push({ id: step.id, text: step.text, from: Math.min(a, b), to: Math.max(a, b), column: 0 })
   }
   // The shortest first: a step goes right of every step it shares an ingredient with that is already placed.
   // Steps of one height keep the order they were given in ("mix", then "bake").
@@ -44,11 +50,19 @@ export function layoutSteps(rowIds: string[], steps: StepRange[]): { heads: Step
     placed.push(cell)
   }
   const columns = placed.reduce((most, cell) => Math.max(most, cell.column + 1), 0)
-  // A step is as wide as the room up to the next step over the same ingredients, so no gap is left between them.
-  for (const cell of placed) {
-    let next = columns
-    for (const other of placed) if (other.column > cell.column && overlap(other, cell)) next = Math.min(next, other.column)
-    cell.span = next - cell.column
-  }
-  return { heads, cells, columns }
+  const taken = rowIds.map(() => new Array<boolean>(columns).fill(false))
+  for (const cell of placed) for (let row = cell.from; row <= cell.to; row++) taken[row]![cell.column] = true
+  const gaps: StepGap[] = []
+  taken.forEach((row, at) => {
+    let start = -1
+    for (let column = 0; column <= columns; column++) {
+      if (column < columns && !row[column]) {
+        if (start < 0) start = column
+      } else if (start >= 0) {
+        gaps.push({ row: at, column: start, span: column - start })
+        start = -1
+      }
+    }
+  })
+  return { heads, cells, gaps, columns }
 }

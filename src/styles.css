@@ -1256,12 +1256,12 @@ main.view-catalog {
   box-shadow: inset 0 -1px var(--rule);
 }
 
-.cat-step {
+.cat-step,
+.cat-gap {
   display: flex;
   box-shadow:
     inset 1px 0 var(--rule),
-    inset 0 -1px var(--rule),
-    0 -1px var(--rule);
+    inset 0 -1px var(--rule);
 }
 
 .cat-step button {
