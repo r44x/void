@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { byPosition, planMove, positionAtEnd } from './order.ts'
-import { getCollection, newId, useCollection, write } from './sync/store.ts'
+import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
 import type { SyncRecord } from '../shared/records.ts'
 
 /** A list is a checklist ("tasks") or, without checkboxes, a place for notes. */
@@ -110,6 +110,19 @@ export function addTodo(listId: string, text: string): string {
   const id = newId()
   write('todos', id, { fields: { listId, text, done: false, position: positionAtEnd(currentTodos(listId)) } })
   return id
+}
+
+/** Adds several at once, at the end and in the order given. Gives back their ids. */
+export function addTodos(listId: string, entries: { text: string; done: boolean }[]): string[] {
+  const after = currentTodos(listId).map(({ id, position }) => ({ id, position }))
+  const changes: Change[] = entries.map(({ text, done }) => {
+    const id = newId()
+    const position = positionAtEnd(after)
+    after.push({ id, position })
+    return { collection: 'todos', id, fields: { listId, text, done, position } }
+  })
+  writeMany(changes)
+  return changes.map((change) => change.id)
 }
 
 export function setTodoDone(id: string, done: boolean): void {

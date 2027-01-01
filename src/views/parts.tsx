@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
-import { addTodo, type Todo } from '../todos.ts'
+import { isSeveralLines, pastedEntries } from '../pasted.ts'
+import { addTodo, addTodos, type Todo } from '../todos.ts'
 
 /** A text field that saves on Enter or when focus leaves, and cancels on Escape. */
 export function InlineEdit(props: { initial: string; label: string; onCommit: (value: string) => void; onCancel: () => void }) {
@@ -85,7 +86,10 @@ export function useFollowAdded(todos: Todo[]) {
   return { listRef, onAdded }
 }
 
-/** The "add a task" line under a list ("add a note" under a notes list). Focus stays in it, so several tasks can be typed in a row. */
+/**
+ * The "add a task" line under a list ("add a note" under a notes list). Focus stays in it, so several tasks can be typed in a row.
+ * Several lines pasted into it become that many tasks at once.
+ */
 export function AddTodo(props: { listId: string; onAdded?: (id: string) => void; focus?: boolean; notes?: boolean }) {
   const { listId, onAdded, focus = false, notes = false } = props
   const [text, setText] = useState('')
@@ -101,6 +105,22 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
     onAdded?.(addTodo(listId, clean))
     setText('')
   }
+  // A field of one line would join pasted lines into one task. Each line is a task of its own instead;
+  // what was already typed goes with the first, where the caret was.
+  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text/plain')
+    if (!isSeveralLines(pasted)) return
+    event.preventDefault()
+    const field = event.currentTarget
+    const before = text.slice(0, field.selectionStart ?? text.length)
+    const after = text.slice(field.selectionEnd ?? text.length)
+    const lines = pasted.split(/\r\n|\r|\n/).filter((line) => line.trim())
+    lines[0] = before + lines[0]
+    lines[lines.length - 1] += after
+    const ids = addTodos(listId, pastedEntries(lines.join('\n'), MAX_TEXT))
+    if (ids.length > 0) onAdded?.(ids.at(-1)!)
+    setText('')
+  }
   return (
     <form className="add" onSubmit={submit}>
       <Icon name="plus" className="mark dim" />
@@ -113,6 +133,7 @@ export function AddTodo(props: { listId: string; onAdded?: (id: string) => void;
         enterKeyHint="done"
         autoComplete="off"
         onChange={(event) => setText(event.currentTarget.value)}
+        onPaste={paste}
       />
     </form>
   )

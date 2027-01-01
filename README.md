@@ -115,6 +115,8 @@ The lists are at `/lists` and `/lists/<list id>`. They were at `/todos` until 0.
 
 A list is a checklist or, without checkboxes, a place for notes. A new list starts as a checklist; "turn into notes" under the list switches it, and "turn into a checklist" switches it back. In a notes list each line has a small square where the box would be, shows up to eight lines of its details (three on Home), and is never counted as "to do". Its tab shows how many notes it holds. On Home a note has nothing to tick, so pressing it opens the list. The kind is the `kind` field of the `lists` record; ticks made before the switch stay in the data and come back with the checkboxes.
 
+Several lines pasted into the "add a task" field become that many entries at once, in the order pasted, at the end of the list (`src/pasted.ts`). Empty lines are skipped. A bullet before a line (`-`, `*`, `•`) and a checkbox (`[ ]`, `[x]`) are dropped, and a ticked box makes a task that is already done; numbers at the start of a line are kept, since they may belong to the text. One paste makes at most 1000 entries. A single line is pasted as usual.
+
 ## App shortcuts
 
 A long press on the installed app's icon offers four shortcuts: Add task, Lists, Weather and Feeds (`shortcuts` in `vite.config.ts`). "Add task" opens `/lists?add`: the list shown on Home, with the caret in the "add a task" field. Their pictures are the app's own icons in amber on near-black, drawn by `npm run icons` (`scripts/make-shortcut-icons.mjs`). A phone picks up a changed set of shortcuts only when it next refreshes the installed app, which can take a day or a reinstall.
