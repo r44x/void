@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CATALOGS, CLIP_ROWS, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
+import { CATALOGS, CLIP_ROWS, COUNTED_ROWS, countOf, flagOf, RECIPE_STEPS, type CatalogId, type Flag } from '../shared/catalogs.ts'
 import type { SyncRecord } from '../shared/records.ts'
 import { byPosition, planMove, positionAtEnd } from '../shared/order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
@@ -11,9 +11,33 @@ import { getCollection, newId, useCollection, write, writeMany, type Change } fr
 export type Entry = { id: string; name: string; note: string; position: string }
 /** A row's clip: the file the server keeps, its small picture if any, its size where known, and whether it moves as a picture or plays as a video. */
 export type RowClip = { file: string; small: string; w: number; h: number; clip: 'image' | 'video' }
-/** One row of an entry. Either text may be empty, never both. A row without a clip has an empty `file`. */
-export type Row = { id: string; entryId: string; label: string; detail: string; position: string; file: string; small: string; w: number; h: number; clip: '' | 'image' | 'video' }
-export type NewRow = { label: string; detail: string }
+/**
+ * One row of an entry. Either text may be empty, never both. A row without a clip has an empty `file`.
+ * `count` and `flag` are for the catalogues whose rows are counted (the wardrobe); elsewhere they are 1 and nothing.
+ */
+export type Row = {
+  id: string
+  entryId: string
+  label: string
+  detail: string
+  position: string
+  file: string
+  small: string
+  w: number
+  h: number
+  clip: '' | 'image' | 'video'
+  count: number
+  flag: Flag | ''
+}
+export type NewRow = { label: string; detail: string; count?: number; flag?: string }
+
+/** Whether a catalogue's rows are counted and may be flagged. */
+export const isCounted = (catalog: CatalogId) => COUNTED_ROWS.includes(CATALOGS[catalog].rows)
+
+/** What a counted row keeps besides its two texts. Nothing for the rows of any other catalogue. */
+function countedFields(catalog: CatalogId, row: NewRow): Record<string, string | number> {
+  return isCounted(catalog) ? { count: countOf(row.count), flag: flagOf(row.flag) } : {}
+}
 /** A step of a recipe: what is done, and the first and last row it is done to (none for a step said before the rows). */
 export type Step = { id: string; entryId: string; text: string; from: string; to: string; position: string }
 /** A step of an entry that is being made with its rows: `from` and `to` count those rows from 0. */
@@ -21,7 +45,7 @@ export type NewStep = { text: string; from: number | null; to: number | null }
 /** The user's own order, set by dragging, or by name. */
 export type Order = 'own' | 'name'
 
-export { MAX_ENTRY_NAME, MAX_LABEL } from '../shared/catalogs.ts'
+export { FLAG_WORDS, FLAGS, MAX_COUNT, MAX_ENTRY_NAME, MAX_LABEL, type Flag } from '../shared/catalogs.ts'
 
 const alphabet = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -39,6 +63,7 @@ function toEntries(records: SyncRecord[]): Entry[] {
 
 function toRows(catalog: CatalogId, records: SyncRecord[]): Row[] {
   const { parent, detail } = CATALOGS[catalog]
+  const counted = isCounted(catalog)
   const rows: Row[] = []
   for (const { id, data } of records) {
     const entryId = data[parent]
@@ -59,6 +84,8 @@ function toRows(catalog: CatalogId, records: SyncRecord[]): Row[] {
           w: size(data.w),
           h: size(data.h),
           clip: !file ? '' : data.clip === 'video' ? 'video' : 'image',
+          count: counted ? countOf(data.count) : 1,
+          flag: counted ? flagOf(data.flag) : '',
         })
       }
     }
@@ -148,7 +175,7 @@ function rowChanges(catalog: CatalogId, entryId: string, rows: NewRow[], after: 
     const id = newId()
     const position = positionAtEnd(after)
     after.push({ id, position })
-    return { collection, id, fields: { [parent]: entryId, label: row.label, [detail]: row.detail, position } }
+    return { collection, id, fields: { [parent]: entryId, label: row.label, [detail]: row.detail, position, ...countedFields(catalog, row) } }
   })
 }
 
@@ -194,7 +221,7 @@ export function addRows(catalog: CatalogId, entryId: string, rows: NewRow[]): vo
 }
 
 export function setRow(catalog: CatalogId, id: string, row: NewRow): void {
-  write(CATALOGS[catalog].rows, id, { fields: { label: row.label, [CATALOGS[catalog].detail]: row.detail } })
+  write(CATALOGS[catalog].rows, id, { fields: { label: row.label, [CATALOGS[catalog].detail]: row.detail, ...countedFields(catalog, row) } })
 }
 
 /** Gives a row its clip, or with null takes it away. The file of a clip taken away is cleared by the server in time. */

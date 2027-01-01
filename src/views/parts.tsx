@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
 import { Link } from '../router.tsx'
@@ -57,6 +57,7 @@ const SUB_VIEWS = [
   { id: 'games', to: '/lists/games', label: 'games' },
   { id: 'gym', to: '/lists/gym', label: 'gym' },
   { id: 'recipes', to: '/lists/recipes', label: 'recipes' },
+  { id: 'wardrobe', to: '/lists/wardrobe', label: 'wardrobe' },
 ] as const satisfies readonly { id: 'lists' | CatalogId; to: string; label: string }[]
 export type SubView = (typeof SUB_VIEWS)[number]['id']
 /** The words after /lists/ that are a sub view and so can never be the id of a list. */
@@ -64,8 +65,22 @@ export const isSubView = (word: string | undefined): word is Exclude<SubView, 'l
 
 /** The row of links at the top of Lists that goes from one sub view to another. */
 export function ListsSwitch({ current }: { current: SubView }) {
+  const nav = useRef<HTMLElement>(null)
+  // On a phone the links run past the edge: the one for the page that shows is brought whole into sight.
+  useLayoutEffect(() => {
+    const show = () => {
+      const link = nav.current?.querySelector('[aria-current]')
+      if (!nav.current || !link) return
+      const [box, at] = [nav.current.getBoundingClientRect(), link.getBoundingClientRect()]
+      if (at.right > box.right) nav.current.scrollLeft += at.right - box.right
+      else if (at.left < box.left) nav.current.scrollLeft -= box.left - at.left
+    }
+    show()
+    // The words are wider once the app's own font has arrived.
+    void document.fonts?.ready.then(show)
+  }, [current])
   return (
-    <nav className="subviews" aria-label="Lists and its sub views">
+    <nav className="subviews" ref={nav} aria-label="Lists and its sub views">
       {SUB_VIEWS.map((view) => (
         <Link key={view.id} to={view.to} replace aria-current={view.id === current ? 'page' : undefined}>
           <Steady>{view.label}</Steady>

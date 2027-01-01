@@ -11,7 +11,10 @@ import {
   deleteEntry,
   deleteRow,
   deleteStep,
+  FLAG_WORDS,
+  FLAGS,
   knownLabels,
+  MAX_COUNT,
   MAX_ENTRY_NAME,
   MAX_LABEL,
   moveEntry,
@@ -34,7 +37,7 @@ import { Icon } from '../icons.tsx'
 import { fileUrl } from '../vision/item.ts'
 import { Lightbox } from '../vision/Lightbox.tsx'
 import { addClip, dropUpload, useUploads } from '../vision/uploads.ts'
-import { isSeveralLines, pastedCatalogEntry, pastedRecipeTable, pastedRows, type PasteRules } from '../pasted.ts'
+import { isSeveralLines, pastedCatalogEntry, pastedRecipeTable, pastedRows, pastedWardrobe, type PasteRules } from '../pasted.ts'
 import { tableFromHtml } from '../pastedTable.ts'
 import { Link, navigate } from '../router.tsx'
 import { layoutSteps } from '../steps.ts'
@@ -62,6 +65,10 @@ type Kind = {
   method: boolean
   /** Whether the rows have steps beside them, each as tall as the rows it brings together (a recipe's). */
   steps: boolean
+  /** Whether a row is counted and may be flagged (an item of the wardrobe): an entry then shows how many things it holds, and the list their total. */
+  counted: boolean
+  /** Whether, with room for it, every entry is on the page at once, one under another as in a spreadsheet, and the list is the way to one of them. */
+  sheet: boolean
   maxNote: number
   words: {
     /** What one entry is called. */
@@ -72,6 +79,7 @@ type Kind = {
     row: [string, string]
     noEntries: string
     noRows: string
+    /** What the empty note says. Nothing: the entries of this catalogue have no note. */
     note: string
     /** A word over the note, where the note is a part of the entry in its own right. */
     noteHeading?: string
@@ -89,6 +97,8 @@ const KINDS: Record<CatalogId, Kind> = {
     split: 'colon',
     method: false,
     steps: false,
+    counted: false,
+    sheet: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'hardware',
@@ -110,6 +120,8 @@ const KINDS: Record<CatalogId, Kind> = {
     split: 'none',
     method: false,
     steps: false,
+    counted: false,
+    sheet: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'platform',
@@ -131,6 +143,8 @@ const KINDS: Record<CatalogId, Kind> = {
     split: 'sets',
     method: false,
     steps: false,
+    counted: false,
+    sheet: false,
     maxNote: MAX_TEXT,
     words: {
       thing: 'program',
@@ -152,6 +166,8 @@ const KINDS: Record<CatalogId, Kind> = {
     split: 'colon',
     method: true,
     steps: true,
+    counted: false,
+    sheet: false,
     maxNote: LONG_TEXT['recipes.note']!,
     words: {
       thing: 'recipe',
@@ -164,6 +180,37 @@ const KINDS: Record<CatalogId, Kind> = {
       noteHeading: 'notes',
     },
   },
+  wardrobe: {
+    entryOrder: 'own',
+    rowOrder: 'own',
+    layout: 'titled',
+    count: true,
+    suggest: false,
+    clips: false,
+    split: 'none',
+    method: false,
+    steps: false,
+    counted: true,
+    sheet: true,
+    maxNote: MAX_TEXT,
+    words: {
+      thing: 'category',
+      label: 'item',
+      detail: 'size',
+      row: ['item', 'items'],
+      noEntries: 'No categories yet. Name the first one below (Jackets, Shoes), or paste a wardrobe copied from a spreadsheet: category, count, item, size and flag.',
+      noRows: 'Nothing here yet. Add an item below, or paste rows copied from a spreadsheet.',
+      note: '',
+    },
+  },
+}
+
+/** How many things a set of rows stands for: the sum of their counts where rows are counted, their number elsewhere. */
+const sumOf = (rows: Row[], counted: boolean) => (counted ? rows.reduce((sum, row) => sum + row.count, 0) : rows.length)
+/** A count as typed: a whole number from 0, or what it was when nothing usable was typed. */
+function typedCount(typed: string, fallback: number): number {
+  const clean = typed.trim()
+  return /^\d+$/.test(clean) ? Math.min(MAX_COUNT, Number(clean)) : fallback
 }
 
 /** The catalogue the page is showing, for every part of the page. */
@@ -198,18 +245,21 @@ export function CatalogView({ catalog, openId }: { catalog: CatalogId; openId?: 
   const stepsByEntry = useStepsByEntry()
   const wide = useMediaQuery('(min-width: 768px)')
   // With room for both sides, one entry is always open: the one asked for, or the first.
-  const open = entries.find((entry) => entry.id === openId) ?? (wide ? entries[0] : undefined)
+  const sheet = shown.sheet && wide
+  const open = entries.find((entry) => entry.id === openId) ?? (wide && !sheet ? entries[0] : undefined)
   const labels = useMemo(() => (shown.suggest ? knownLabels(rowsByEntry) : []), [shown.suggest, rowsByEntry])
   const alone = open !== undefined && !wide
 
   return (
     <Shown.Provider value={shown}>
-      <div className={`cat ${shown.layout}`}>
+      <div className={`cat ${shown.layout}${shown.counted ? ' counted' : ''}${sheet ? ' spread' : ''}`}>
         {!alone && <ListsSwitch current={catalog} />}
         <div className="cat-panes">
-          {!alone && <EntryList entries={entries} rowsByEntry={rowsByEntry} openId={open?.id} wide={wide} />}
-          {open && (
-            <EntryPanel key={open.id} entry={open} rows={rowsByEntry.get(open.id) ?? NO_ROWS} steps={(shown.steps && stepsByEntry.get(open.id)) || NO_STEPS} back={alone} />
+          {!alone && <EntryList entries={entries} rowsByEntry={rowsByEntry} openId={sheet ? undefined : open?.id} wide={wide} sheet={sheet} />}
+          {sheet ? (
+            <Sheet entries={entries} rowsByEntry={rowsByEntry} openId={open?.id} />
+          ) : (
+            open && <EntryPanel key={open.id} entry={open} rows={rowsByEntry.get(open.id) ?? NO_ROWS} steps={(shown.steps && stepsByEntry.get(open.id)) || NO_STEPS} back={alone} />
           )}
         </div>
         <datalist id={LABELS}>
@@ -222,23 +272,47 @@ export function CatalogView({ catalog, openId }: { catalog: CatalogId; openId?: 
   )
 }
 
-function EntryList(props: { entries: Entry[]; rowsByEntry: Map<string, Row[]>; openId: string | undefined; wide: boolean }) {
-  const { entries, rowsByEntry, openId, wide } = props
-  const { id: catalog, words } = useShown()
+/**
+ * Every entry on one page, one under another: the whole catalogue as a sheet. The entry asked for by the
+ * address, which is the one pressed in the list, is brought to the top of what shows.
+ */
+function Sheet({ entries, rowsByEntry, openId }: { entries: Entry[]; rowsByEntry: Map<string, Row[]>; openId: string | undefined }) {
+  useEffect(() => {
+    if (openId) showInSheet(openId)
+  }, [openId])
+  return (
+    <div className="cat-sheet">
+      {entries.map((entry) => (
+        <EntryPanel key={entry.id} entry={entry} rows={rowsByEntry.get(entry.id) ?? NO_ROWS} steps={NO_STEPS} back={false} />
+      ))}
+    </div>
+  )
+}
+
+function EntryList(props: { entries: Entry[]; rowsByEntry: Map<string, Row[]>; openId: string | undefined; wide: boolean; sheet: boolean }) {
+  const { entries, rowsByEntry, openId, wide, sheet } = props
+  const { id: catalog, words, counted } = useShown()
   const sensors = useRowSensors()
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
     const toIndex = entries.findIndex((entry) => entry.id === over.id)
     if (toIndex >= 0) moveEntry(catalog, String(active.id), toIndex)
   }
+  const total = counted ? entries.reduce((sum, entry) => sum + sumOf(rowsByEntry.get(entry.id) ?? NO_ROWS, true), 0) : 0
   return (
     <nav className="cat-list" aria-label={capital(catalog)}>
       {entries.length === 0 && <p className="dim empty">{words.noEntries}</p>}
+      {counted && entries.length > 0 && (
+        <p className="cat-total">
+          <span>total</span>
+          <span className="count">{total}</span>
+        </p>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onDragEnd}>
         <SortableContext items={entries.map((entry) => entry.id)} strategy={verticalListSortingStrategy}>
           <ul>
             {entries.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} rows={(rowsByEntry.get(entry.id) ?? NO_ROWS).length} current={entry.id === openId} wide={wide} />
+              <EntryRow key={entry.id} entry={entry} rows={sumOf(rowsByEntry.get(entry.id) ?? NO_ROWS, counted)} current={entry.id === openId} wide={wide} sheet={sheet} />
             ))}
           </ul>
         </SortableContext>
@@ -248,13 +322,16 @@ function EntryList(props: { entries: Entry[]; rowsByEntry: Map<string, Row[]>; o
   )
 }
 
-function EntryRow({ entry, rows, current, wide }: { entry: Entry; rows: number; current: boolean; wide: boolean }) {
+/** Beside a sheet every entry is already on the page: pressing one brings it to the top of what shows, again if it has moved away since. */
+const showInSheet = (id: string) => document.getElementById(`cat-${id}`)?.scrollIntoView({ block: 'start' })
+
+function EntryRow({ entry, rows, current, wide, sheet }: { entry: Entry; rows: number; current: boolean; wide: boolean; sheet: boolean }) {
   const { id: catalog, count, entryOrder, words } = useShown()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id, disabled: entryOrder !== 'own' })
   return (
     <li ref={setNodeRef} className={isDragging ? 'cat-entry dragging' : 'cat-entry'} style={{ transform: CSS.Translate.toString(transform), transition }}>
       {/* Beside the list, going from one entry to the next leaves no trail of steps for "back" to walk through. */}
-      <Link to={`/lists/${catalog}/${entry.id}`} replace={wide} state={wide ? undefined : FROM_LIST} aria-current={current ? 'true' : undefined} draggable={false}>
+      <Link to={`/lists/${catalog}/${entry.id}`} replace={wide} state={wide ? undefined : FROM_LIST} aria-current={current ? 'true' : undefined} draggable={false} onClick={sheet ? () => showInSheet(entry.id) : undefined}>
         <Steady className="cat-name">{entry.name}</Steady>
         {count && rows > 0 && (
           <span className="count" title={`${rows} ${words.row[rows === 1 ? 0 : 1]}`}>
@@ -287,6 +364,18 @@ function NewEntry({ wide }: { wide: boolean }) {
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text/plain')
     if (!isSeveralLines(pasted)) return
+    if (shown.counted) {
+      // A whole wardrobe copied from a spreadsheet: every category it names, with its items.
+      const categories = pastedWardrobe(pasted, pasteRules(shown)).filter((category) => category.name)
+      if (categories.length > 0) {
+        event.preventDefault()
+        const ids = categories.map((category) => createEntry(shown.id, category.name, category.rows))
+        setName('')
+        // Beside the sheet the first of them is brought into sight; a phone stays on the list, which now shows them all.
+        if (wide) navigate(`/lists/${shown.id}/${ids[0]}`, { replace: true })
+        return
+      }
+    }
     // A spreadsheet also puts its table on the clipboard, which alone says which cells were merged: the steps of a recipe.
     const table = shown.steps ? tableFromHtml(event.clipboardData.getData('text/html')) : null
     const entry = (table && pastedRecipeTable(table, pasteRules(shown))) || { ...pastedCatalogEntry(pasted, pasteRules(shown)), steps: [] }
@@ -312,7 +401,7 @@ function NewEntry({ wide }: { wide: boolean }) {
 }
 
 function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; steps: Step[]; back: boolean }) {
-  const { id: catalog, rowOrder, words, steps: stepped } = useShown()
+  const { id: catalog, rowOrder, words, steps: stepped, counted } = useShown()
   const table = useMemo(() => layoutSteps(rows.map((row) => row.id), steps), [rows, steps])
   /** The step whose text and rows are open for changing, under the table. */
   const [editingStep, setEditingStep] = useState<string | null>(null)
@@ -327,7 +416,7 @@ function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; s
     if (toIndex >= 0) moveRow(catalog, entry.id, String(active.id), toIndex)
   }
   return (
-    <section className="cat-detail" aria-label={entry.name}>
+    <section className="cat-detail" id={`cat-${entry.id}`} aria-label={entry.name}>
       {back && (
         <Link
           className="cat-back"
@@ -360,6 +449,7 @@ function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; s
             {entry.name}
           </button>
         )}
+        {counted && !renaming && <span className="count">{sumOf(rows, true)}</span>}
         {!renaming && (
           <button type="button" className="cat-fold" aria-expanded={unfolded} title={unfolded ? 'Fold the actions away' : `Rename or delete this ${words.thing}`} onClick={() => setUnfolded(!unfolded)}>
             {unfolded ? 'done' : 'edit'}
@@ -438,10 +528,13 @@ function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; s
       <AddRow entryId={entry.id} count={rows.length} follow={rowOrder === 'own'} />
       {stepped && (rows.length > 0 || stepOpen) && <StepForm key={stepOpen?.id ?? 'new'} entryId={entry.id} rows={rows} step={stepOpen} onClose={() => setEditingStep(null)} />}
       {words.noteHeading && <h3 className="cat-sub">{words.noteHeading}</h3>}
-      <EntryNote entry={entry} />
+      {words.note && <EntryNote entry={entry} />}
     </section>
   )
 }
+
+/** The part of a row that was pressed, where the caret goes when it opens. */
+type Part = 'count' | 'label' | 'detail'
 
 /** What a clip may be: a picture that moves, or a short video. A still picture is taken too. */
 const CLIP_TYPES = 'image/gif,image/webp,image/apng,image/png,image/jpeg,image/avif,video/webm,video/mp4'
@@ -477,9 +570,9 @@ function Clip({ row }: { row: Row }) {
  * the row, or chosen while it is open, becomes its clip once the server has it.
  */
 function RowLine({ row, line }: { row: Row; line?: number }) {
-  const { id: catalog, layout, clips, rowOrder } = useShown()
+  const { id: catalog, layout, clips, rowOrder, counted } = useShown()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: rowOrder !== 'own' })
-  const [editing, setEditing] = useState<'label' | 'detail' | null>(null)
+  const [editing, setEditing] = useState<Part | null>(null)
   const [large, setLarge] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const sending = useUploads(row.id)[0]
@@ -493,7 +586,7 @@ function RowLine({ row, line }: { row: Row; line?: number }) {
   return (
     <li
       ref={setNodeRef}
-      className={`cat-row${isDragging ? ' dragging' : ''}`}
+      className={`cat-row${isDragging ? ' dragging' : ''}${counted && row.count === 0 ? ' none' : ''}`}
       style={{ transform: CSS.Translate.toString(transform), transition, gridRow: line }}
       onDragOver={clips ? (event) => event.dataTransfer.types.includes('Files') && event.preventDefault() : undefined}
       onDrop={
@@ -544,15 +637,17 @@ function RowLine({ row, line }: { row: Row; line?: number }) {
         <button
           type="button"
           className="cat-part"
-          aria-label={`Edit: ${row.label}${row.label && row.detail ? ', ' : ''}${row.detail}`}
+          aria-label={`Edit: ${counted ? `${row.count} ` : ''}${row.label}${row.label && row.detail ? ', ' : ''}${row.detail}${row.flag ? `, ${FLAG_WORDS[row.flag]}` : ''}`}
           onClick={(event) => {
             const pressed = event.target as HTMLElement
             // Beside both texts, the press is for the one that is the row's text: the detail of a table, the label elsewhere.
-            setEditing(pressed.closest('.cat-label') ? 'label' : pressed.closest('.cat-text') ? 'detail' : layout === 'table' ? 'detail' : 'label')
+            setEditing(pressed.closest('.cat-count') ? 'count' : pressed.closest('.cat-label') ? 'label' : pressed.closest('.cat-text') ? 'detail' : layout === 'table' ? 'detail' : 'label')
           }}
         >
+          {counted && <span className="cat-count">{row.count}</span>}
           <span className={layout === 'table' ? 'cat-label dim' : 'cat-label'}>{row.label}</span>
           <span className={layout === 'table' ? 'cat-text' : 'cat-text dim'}>{row.detail}</span>
+          {counted && <span className={`cat-flag ${row.flag}`}>{row.flag && FLAG_WORDS[row.flag]}</span>}
         </button>
       )}
       {rowOrder === 'own' && (
@@ -568,16 +663,19 @@ function RowLine({ row, line }: { row: Row; line?: number }) {
  * A row's two fields, with the way to delete it beside them. Saved once focus leaves them, or on Enter;
  * Escape saves nothing. Leaving the screen saves too. A row emptied of both keeps what it had.
  */
-function RowEditor({ row, start, onClose, onPick }: { row: Row; start: 'label' | 'detail'; onClose: () => void; onPick?: () => void }) {
-  const { id: catalog, layout, suggest, words } = useShown()
+function RowEditor({ row, start, onClose, onPick }: { row: Row; start: Part; onClose: () => void; onPick?: () => void }) {
+  const { id: catalog, layout, suggest, words, counted } = useShown()
   const [label, setLabel] = useState(row.label)
   const [detail, setDetail] = useState(row.detail)
+  const [count, setCount] = useState(String(row.count))
+  const [flag, setFlag] = useState(row.flag)
   const box = useRef<HTMLDivElement>(null)
   const acts = useRef<HTMLSpanElement>(null)
   const settled = useRef(false)
   const write = () => {
-    const next = { label: label.trim(), detail: detail.trim() }
-    if ((next.label || next.detail) && (next.label !== row.label || next.detail !== row.detail)) setRow(catalog, row.id, next)
+    const next = { label: label.trim(), detail: detail.trim(), count: typedCount(count, row.count), flag }
+    const changed = next.label !== row.label || next.detail !== row.detail || (counted && (next.count !== row.count || next.flag !== row.flag))
+    if ((next.label || next.detail) && changed) setRow(catalog, row.id, next)
   }
   const save = () => {
     if (!settled.current) write()
@@ -616,6 +714,19 @@ function RowEditor({ row, start, onClose, onPick }: { row: Row; start: 'label' |
   return (
     <>
       <div className="cat-edit" ref={box} onBlur={onBlur} onKeyDown={onKeyDown}>
+        {counted && (
+          <input
+            className="edit cat-count"
+            aria-label="How many"
+            inputMode="numeric"
+            value={count}
+            maxLength={3}
+            autoFocus={start === 'count'}
+            autoComplete="off"
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setCount(event.currentTarget.value.replace(/\D/g, ''))}
+          />
+        )}
         <input
           className="edit cat-label"
           aria-label={capital(words.label)}
@@ -645,7 +756,7 @@ function RowEditor({ row, start, onClose, onPick }: { row: Row; start: 'label' |
         />
       </div>
       {/* A press with the mouse does not take the focus, so it does not first save the edit. */}
-      <span className={onPick ? 'cat-acts several' : 'cat-acts'} ref={acts} onMouseDown={(event) => event.preventDefault()} onBlur={onBlur} onKeyDown={(event) => event.key === 'Escape' && drop()}>
+      <span className={onPick || counted ? 'cat-acts several' : 'cat-acts'} ref={acts} onMouseDown={(event) => event.preventDefault()} onBlur={onBlur} onKeyDown={(event) => event.key === 'Escape' && drop()}>
         {onPick && (
           <button
             type="button"
@@ -671,6 +782,13 @@ function RowEditor({ row, start, onClose, onPick }: { row: Row; start: 'label' |
             no clip
           </button>
         )}
+        {/* A flag is saved with the rest, when the row is left. Pressing the one that is set takes it away. */}
+        {counted &&
+          FLAGS.map((one) => (
+            <button key={one} type="button" className={`del cat-flag ${one}`} aria-pressed={flag === one} onClick={() => setFlag(flag === one ? '' : one)}>
+              {FLAG_WORDS[one]}
+            </button>
+          ))}
         <button
           type="button"
           className="del warn"
@@ -695,6 +813,7 @@ function AddRow({ entryId, count, follow }: { entryId: string; count: number; fo
   const { words } = shown
   const [label, setLabel] = useState('')
   const [detail, setDetail] = useState('')
+  const [howMany, setHowMany] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const first = useRef<HTMLInputElement>(null)
   // A row added at the end pushes these fields down, out of sight in a long entry: follow them.
@@ -706,18 +825,20 @@ function AddRow({ entryId, count, follow }: { entryId: string; count: number; fo
   }, [count, follow])
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const row = { label: label.trim(), detail: detail.trim() }
+    const row = { label: label.trim(), detail: detail.trim(), count: typedCount(howMany, 1) }
     if (!row.label && !row.detail) return
     added.current = true
     addRows(shown.id, entryId, [row])
     setLabel('')
     setDetail('')
+    setHowMany('')
     first.current?.focus()
   }
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text/plain')
     if (!isSeveralLines(pasted) && !pasted.trim().includes('\t')) return
-    const rows = pastedRows(pasted, pasteRules(shown))
+    // Into a category, the items of everything pasted go, whatever categories the block names.
+    const rows = shown.counted ? pastedWardrobe(pasted, pasteRules(shown)).flatMap((category) => category.rows) : pastedRows(pasted, pasteRules(shown))
     if (rows.length === 0) return
     event.preventDefault()
     added.current = true
@@ -725,7 +846,21 @@ function AddRow({ entryId, count, follow }: { entryId: string; count: number; fo
   }
   return (
     <form className="add cat-add" ref={form} onSubmit={submit}>
-      <Icon name="plus" className="mark dim" />
+      {/* Where rows are counted the plus stands in the column of the counts, until a number is typed over it. */}
+      {!shown.counted && <Icon name="plus" className="mark dim" />}
+      {shown.counted && (
+        <input
+          className="cat-count"
+          aria-label="How many"
+          placeholder="+"
+          inputMode="numeric"
+          value={howMany}
+          maxLength={3}
+          enterKeyHint="next"
+          autoComplete="off"
+          onChange={(event) => setHowMany(event.currentTarget.value.replace(/\D/g, ''))}
+        />
+      )}
       <input
         ref={first}
         className="cat-label"

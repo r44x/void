@@ -225,7 +225,7 @@ test('what a tool cannot do, it says in words: unknown names, missing text, text
   assert.match((await call('task_update', { id: line, text: '' })).problem, /Nothing here deletes a line/)
   assert.match((await call('task_update', { id: line, done: 'yes' })).problem, /"done" must be true or false/)
   assert.match((await call('task_update', { id: line, index: 5 })).problem, /"index" must be a whole number from 0 to 0/)
-  assert.match((await call('catalog_read', { catalog: 'films' })).problem, /"catalog" must be one of hardware, games, gym, recipes/)
+  assert.match((await call('catalog_read', { catalog: 'films' })).problem, /"catalog" must be one of hardware, games, gym, recipes, wardrobe/)
   // Nothing of a refused call is kept.
   assert.match((await call('list_create', { name: 'Half', lines: ['one', { text: '' }] })).problem, /"text" is needed/)
   assert.deepEqual((await call('lists_read')).lists.map((list: { name: string }) => list.name), ['Gifts', 'gifts'])
@@ -277,6 +277,23 @@ test('catalogues: a recipe with its ingredients and steps, and rows of the other
   assert.match((await call('catalog_entry_add', { catalog: 'games', name: 'PC', steps: ['mix'] })).problem, /Only a recipe has steps/)
   assert.match((await call('recipe_step_set', { recipe: 'Apple crumble', text: 'rest', from: 9 })).problem, /"from" must be a whole number from 0 to 5/)
   assert.match((await call('catalog_rows_add', { catalog: 'games', entry: 'PC', rows: ['Doom'] })).problem, /There is no entry "PC"/)
+
+  // The wardrobe: an item is counted, and may carry a flag. No other catalogue takes either.
+  const shoes = await call('catalog_entry_add', { catalog: 'wardrobe', name: 'Shoes', rows: [{ label: 'Trainers', detail: 'UK9', count: 2 }, 'Slippers', { label: 'Boots', count: 0, flag: 'find' }] })
+  const items = async () => (await call('catalog_read', { catalog: 'wardrobe', entry: shoes.id })).entries[0].rows.map(({ id: _, ...row }: { id: string }) => row)
+  assert.deepEqual(await items(), [{ label: 'Trainers', detail: 'UK9', count: 2 }, { label: 'Slippers', count: 1 }, { label: 'Boots', count: 0, flag: 'find' }])
+  const ids = (await call('catalog_read', { catalog: 'wardrobe' })).entries[0].rows.map((row: { id: string }) => row.id)
+  await call('catalog_row_update', { catalog: 'wardrobe', id: ids[0], count: 3, flag: 'to do' })
+  await call('catalog_row_update', { catalog: 'wardrobe', id: ids[2], flag: '' })
+  assert.deepEqual(await items(), [{ label: 'Trainers', detail: 'UK9', count: 3, flag: 'todo' }, { label: 'Slippers', count: 1 }, { label: 'Boots', count: 0 }])
+  assert.deepEqual(exportTodos(db).wardrobe, [
+    { name: 'Shoes', rows: [{ label: 'Trainers', detail: 'UK9', count: 3, flag: 'todo' }, { label: 'Slippers', detail: '', count: 1 }, { label: 'Boots', detail: '', count: 0 }] },
+  ])
+  assert.match((await call('catalog_row_update', { catalog: 'wardrobe', id: ids[0], flag: 'sell' })).problem, /"flag" must be one of improve, find, give, todo, or empty/)
+  assert.match((await call('catalog_row_update', { catalog: 'wardrobe', id: ids[0], count: 1000 })).problem, /"count" must be a whole number from 0 to 999/)
+  assert.match((await call('catalog_rows_add', { catalog: 'gym', entry: 'x', rows: [{ label: 'Curl', count: 2 }] })).problem, /There is no entry|Only the wardrobe/)
+  await call('catalog_entry_add', { catalog: 'games', name: 'PC' })
+  assert.match((await call('catalog_rows_add', { catalog: 'games', entry: 'PC', rows: [{ label: 'Doom', count: 2 }] })).problem, /Only the wardrobe has a count and a flag/)
 })
 
 test('feeds: the articles with their marks, one article as text, and marking', async (t) => {

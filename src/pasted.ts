@@ -85,6 +85,62 @@ export function pastedCatalogEntry(pasted: string, rules: PasteRules): { name: s
   return { name, rows: pastedRows(rest.join('\n'), rules), note }
 }
 
+/** An item of the wardrobe as pasted: what it is, its size, how many, and its flag as a word. */
+export type PastedItem = PastedRow & { count: number; flag: string }
+
+const WHOLE = /^\d{1,3}$/
+
+/** A name written all in capitals ("JACKETS/COATS") reads as a sentence: "Jackets/coats". Any other is left as typed. */
+function calm(name: string): string {
+  return /\p{Ll}/u.test(name) || !/\p{Lu}/u.test(name) ? name : name.charAt(0) + name.slice(1).toLowerCase()
+}
+
+/**
+ * A wardrobe copied from a spreadsheet, as categories with their items. A line may be laid out in three ways:
+ * - category, count, item, size, flag: the category is said on the line of its first item and the lines
+ *   under it leave that cell empty; a number before its name ("3 JACKETS/COATS") is a sum, and dropped
+ * - count, item, size, flag: the same without the first column
+ * - item, size, flag: where no count is given, which makes one of it
+ * A line without an item is passed over, so a line of totals or of headings is. Items said before any
+ * category come under a category with no name.
+ */
+export function pastedWardrobe(pasted: string, rules: PasteRules): { name: string; rows: PastedItem[] }[] {
+  const categories: { name: string; rows: PastedItem[] }[] = []
+  const lines = pasted.split(/\r\n|\r|\n/).map((line) => line.split('\t').map((cell) => cell.trim()))
+  // The block has a column of categories where some line says a count in its second cell, after words or nothing.
+  const withCategories = lines.some((cells) => cells.length > 2 && !WHOLE.test(cells[0]!) && WHOLE.test(cells[1]!))
+  let made = 0
+  for (const cells of lines) {
+    if (cells.every((cell) => !cell)) continue
+    let category = ''
+    let rest: string[]
+    let count = 1
+    if (withCategories) {
+      category = cells[0]!.replace(/^\d+\s+/, '')
+      count = WHOLE.test(cells[1] ?? '') ? Number(cells[1]) : 1
+      rest = cells.slice(2)
+    } else if (WHOLE.test(cells[0]!) && cells.length > 1) {
+      count = Number(cells[0])
+      rest = cells.slice(1)
+    } else {
+      rest = cells.slice(cells.findIndex(Boolean))
+    }
+    const label = (rest[0] ?? '').slice(BULLET.exec(rest[0] ?? '')![0].length).trim()
+    if (category && /^total$/i.test(category)) continue
+    if (category) categories.push({ name: calm(category).slice(0, rules.maxName).trim(), rows: [] })
+    if (!label || made === MAX_PASTED) continue
+    if (categories.length === 0) categories.push({ name: '', rows: [] })
+    made++
+    categories.at(-1)!.rows.push({
+      label: label.slice(0, rules.maxLabel).trim(),
+      detail: (rest[1] ?? '').slice(0, rules.maxDetail).trim(),
+      count,
+      flag: rest.slice(2).find(Boolean) ?? '',
+    })
+  }
+  return categories
+}
+
 /** A cell of a table on the clipboard, as copied from a spreadsheet: what it says and how many rows and columns it is merged over. */
 export type PastedCell = { text: string; rowSpan: number; colSpan: number }
 /** A step of a pasted recipe. `from` and `to` count its rows from 0; a step with neither is said before the ingredients. */

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CATALOGS, RECIPE_STEPS } from '../shared/catalogs.ts'
+import { CATALOGS, COUNTED_ROWS, countOf, flagOf, RECIPE_STEPS } from '../shared/catalogs.ts'
 import { applyOp, emptyRecord, type Op, type SyncRecord } from '../shared/records.ts'
 import { getMeta, setMeta, type Db } from './db.ts'
 
@@ -101,9 +101,10 @@ type Exported = {
   games?: ExportedEntry[]
   gym?: ExportedEntry[]
   recipes?: ExportedEntry[]
+  wardrobe?: ExportedEntry[]
 }
 /** A recipe's steps say which rows they cover by number, from 1; a step with none is said before the rows. */
-type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string }[]; steps?: { text: string; from?: number; to?: number }[] }
+type ExportedEntry = { name: string; note?: string; rows: { label: string; detail: string; count?: number; flag?: string }[]; steps?: { text: string; from?: number; to?: number }[] }
 
 /** Every list with its tasks, and every catalogue's entries with their rows, in order, for the Export button. */
 export function exportTodos(db: Db): Exported {
@@ -130,7 +131,12 @@ export function exportTodos(db: Db): Exported {
       return {
         name: String(entry.name ?? ''),
         ...(typeof entry.note === 'string' && entry.note ? { note: entry.note } : {}),
-        [id === 'hardware' ? 'parts' : 'rows']: own.map((row) => ({ label: String(row.label ?? ''), [detail]: String(row[detail] ?? '') })),
+        [id === 'hardware' ? 'parts' : 'rows']: own.map((row) => ({
+          label: String(row.label ?? ''),
+          [detail]: String(row[detail] ?? ''),
+          // A counted row says how many there are of it, and its flag when it has one.
+          ...(COUNTED_ROWS.includes(rows) ? { count: countOf(row.count), ...(flagOf(row.flag) ? { flag: flagOf(row.flag) } : {}) } : {}),
+        })),
         ...(said.length > 0 ? { steps: said } : {}),
       }
     })
@@ -138,7 +144,7 @@ export function exportTodos(db: Db): Exported {
   }
   return {
     exportedAt: new Date().toISOString(),
-    ...(catalogs as Pick<Exported, 'hardware' | 'games' | 'gym' | 'recipes'>),
+    ...(catalogs as Pick<Exported, 'hardware' | 'games' | 'gym' | 'recipes' | 'wardrobe'>),
     lists: inOrder(live('lists')).map((list) => ({
       name: String(list.name ?? ''),
       tasks: todos.filter((todo) => todo.listId === list.id).map((todo) => ({ text: String(todo.text ?? ''), done: todo.done === true })),

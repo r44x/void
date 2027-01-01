@@ -31,6 +31,12 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
   recipes: { name: 'string', note: 'string', position: 'string' },
   recipeIngredients: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   /**
+   * Wardrobe: categories of clothes ("Jackets/coats") and their items. An item's `label` is what it is and its
+   * `detail` its size; `count` says how many there are and `flag` what is to be done about it (see COUNTED_ROWS).
+   */
+  wardrobe: { name: 'string', note: 'string', position: 'string' },
+  wardrobeItems: { parentId: 'string', label: 'string', detail: 'string', position: 'string', count: 'number', flag: 'string' },
+  /**
    * A step of a recipe (`parentId`), drawn beside the ingredients it brings together: `from` and `to` are the
    * ids of the first and the last of them. A step with neither is said before the ingredients ("Preheat oven").
    */

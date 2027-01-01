@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSeveralLines, MAX_PASTED, pastedEntries, pastedCatalogEntry, pastedRecipeTable, pastedRows, type PasteRules } from './pasted.ts'
+import { isSeveralLines, MAX_PASTED, pastedEntries, pastedCatalogEntry, pastedRecipeTable, pastedRows, pastedWardrobe, type PasteRules } from './pasted.ts'
 
 const texts = (pasted: string) => pastedEntries(pasted, 2000).map((entry) => entry.text)
 
@@ -147,4 +147,56 @@ test('a recipe copied from a spreadsheet brings its steps: merged cells beside t
   // Without a merged step it is a plain table of two texts, which is read as text instead.
   assert.equal(pastedRecipeTable([[cell('Carbonara')], [cell('Spaghetti'), cell('400 g')], [cell('Pecorino'), cell('60 g')]], rules('colon')), null)
   assert.equal(pastedRecipeTable([], rules('colon')), null)
+})
+
+test('a wardrobe copied from a spreadsheet: a category on the line of its first item, then count, item, size and flag', () => {
+  const sheet = [
+    'TOTAL\t87\t\tSize\t',
+    '3 JACKETS/COATS\t1\tEpic Games rain coat\tL\t',
+    '\t2\tPuffer jacket\tM Tall\timprove',
+    '\t0\tsmart winter coat black\t\tfind',
+    '',
+    '2 PANTS\t2\tCargo Trouser - 1 black 1 caramel\t32/Long\t',
+    '8 SHOES\t1\tNike Air Force 1\tUK9\tTO DO',
+    '\t\tSlippers\t\tgive',
+    'MISC\t\t\t\t',
+    '\t1\tBelt\t\t',
+  ].join('\r\n')
+  assert.deepEqual(pastedWardrobe(sheet, rules('none')), [
+    {
+      name: 'Jackets/coats',
+      rows: [
+        { label: 'Epic Games rain coat', detail: 'L', count: 1, flag: '' },
+        { label: 'Puffer jacket', detail: 'M Tall', count: 2, flag: 'improve' },
+        { label: 'smart winter coat black', detail: '', count: 0, flag: 'find' },
+      ],
+    },
+    { name: 'Pants', rows: [{ label: 'Cargo Trouser - 1 black 1 caramel', detail: '32/Long', count: 2, flag: '' }] },
+    {
+      name: 'Shoes',
+      rows: [
+        { label: 'Nike Air Force 1', detail: 'UK9', count: 1, flag: 'TO DO' },
+        { label: 'Slippers', detail: '', count: 1, flag: 'give' },
+      ],
+    },
+    { name: 'Misc', rows: [{ label: 'Belt', detail: '', count: 1, flag: '' }] },
+  ])
+})
+
+test('items pasted without a column of categories: with their counts, or by name alone', () => {
+  assert.deepEqual(pastedWardrobe('2\tWhite tee\tM\n1\tBlack tee\tL\tgive', rules('none')), [
+    {
+      name: '',
+      rows: [
+        { label: 'White tee', detail: 'M', count: 2, flag: '' },
+        { label: 'Black tee', detail: 'L', count: 1, flag: 'give' },
+      ],
+    },
+  ])
+  assert.deepEqual(pastedWardrobe('White tee\tM\n- Black tee', rules('none'))[0]!.rows, [
+    { label: 'White tee', detail: 'M', count: 1, flag: '' },
+    { label: 'Black tee', detail: '', count: 1, flag: '' },
+  ])
+  // A name that is not all capitals is kept as typed.
+  assert.equal(pastedWardrobe('Gym T-shirts\t3\tDry fit\tM', rules('none'))[0]!.name, 'Gym T-shirts')
 })

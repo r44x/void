@@ -17,6 +17,9 @@
   --edge: #464644;
   --accent: var(--accent-dark);
   --warn: #ff8a70;
+  /* The flags of the wardrobe that have a colour of their own: an item to replace with better, and one to find. */
+  --improve: #7fb2dc;
+  --find: #e3c45a;
   /* Long-form text is a touch softer than interface text. */
   --body: #d9d6cf;
   /* The selected row. */
@@ -55,6 +58,8 @@
     --edge: #b4b2ab;
     --accent: var(--accent-light);
     --warn: #b3321a;
+    --improve: #2c6591;
+    --find: #7d6200;
     --body: #2a2926;
     --raised: #e8e5dc;
   }
@@ -69,6 +74,8 @@
   --edge: #b4b2ab;
   --accent: var(--accent-light);
   --warn: #b3321a;
+  --improve: #2c6591;
+  --find: #7d6200;
   --body: #2a2926;
   --raised: #e8e5dc;
 }
@@ -1268,6 +1275,148 @@ main.view-catalog {
   align-self: center;
 }
 
+/* ---- wardrobe: items that are counted, with a size and sometimes a flag ---- */
+
+/* How many there are of everything, above the categories. */
+.cat-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: calc((var(--row) - 20px) / 2) 0;
+  color: var(--dim);
+}
+
+.cat-total .count {
+  color: var(--text);
+  font-size: inherit;
+}
+
+/* A category's count stands right after its name, as in the list. */
+.cat.counted .cat-detail h2 {
+  gap: 8px;
+}
+
+.cat.counted .cat-detail h2 .cat-title {
+  flex: 0 1 auto;
+}
+
+.cat.counted .cat-detail h2 .cat-fold {
+  margin-left: auto;
+}
+
+/*
+ * A row reads as a line of the spreadsheet: how many, what, its size. On a phone the flag goes under the
+ * name; with more room it has a column of its own, at the end.
+ */
+.cat.counted .cat-part {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  gap: 0 12px;
+}
+
+.cat-count {
+  flex: none;
+  width: 3ch;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cat.counted .cat-part .cat-label {
+  grid-column: 2;
+}
+
+.cat.counted .cat-part .cat-text {
+  grid-column: 3;
+  max-width: 16ch;
+}
+
+.cat-flag {
+  color: var(--flag, var(--dim));
+  font-size: var(--small);
+}
+
+.cat-flag.improve {
+  --flag: var(--improve);
+}
+
+.cat-flag.find {
+  --flag: var(--find);
+}
+
+.cat-flag.give {
+  --flag: var(--warn);
+}
+
+.cat-flag.todo {
+  --flag: var(--text);
+}
+
+.cat.counted .cat-part .cat-flag {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.cat-part .cat-flag:empty {
+  display: none;
+}
+
+/* None of it yet: something wanted, not owned. */
+.cat-row.none .cat-part .cat-label {
+  color: var(--dim);
+}
+
+/* The fields a row is added or changed with stand in the row's own columns. */
+.cat.counted .cat-add,
+.cat.counted .cat-edit {
+  gap: 12px;
+}
+
+.cat.counted .cat-add {
+  padding-right: 44px;
+}
+
+.cat.counted .cat-add .cat-count,
+.cat.counted .cat-edit .cat-count {
+  flex: none;
+  width: 3ch;
+  text-align: right;
+}
+
+.cat.counted .cat-add .cat-label,
+.cat.counted .cat-edit .cat-label {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.cat.counted .cat-add .cat-text,
+.cat.counted .cat-edit .cat-text {
+  flex: none;
+  width: 12ch;
+}
+
+.cat-edit .cat-count {
+  color: var(--text);
+}
+
+/* The flags a row can be given, among its actions: the one it has is in its colour, the others wait dimmed. */
+.cat-acts .cat-flag {
+  font-size: inherit;
+}
+
+.cat-acts .cat-flag[aria-pressed='false'] {
+  color: var(--dim);
+}
+
+.cat-acts .cat-flag[aria-pressed='true'] {
+  box-shadow: inset 0 -1px var(--flag);
+}
+
+.cat-acts.several:has(.cat-flag) {
+  flex-wrap: wrap;
+}
+
 /* ---- recipes: the steps, a table beside the ingredients ---- */
 
 /* What is said before the ingredients ("Preheat oven 180°C"): a band over the table. */
@@ -1414,6 +1563,31 @@ main.view-catalog {
   }
 }
 
+/* A counted row being changed keeps its count beside its name there, and the size takes the line under them. */
+@media (max-width: 767px) {
+  .cat.counted .cat-edit {
+    flex-flow: row wrap;
+    align-items: flex-start;
+    gap: 0 12px;
+  }
+
+  .cat.counted .cat-edit .cat-count {
+    flex: none;
+    width: 3ch;
+  }
+
+  .cat.counted .cat-edit .cat-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cat.counted .cat-edit .cat-text {
+    flex: none;
+    width: 100%;
+    padding-left: calc(3ch + 12px);
+  }
+}
+
 /* With room for both, the entries stand on the left and the open one on the right, each scrolling by itself. */
 @media (min-width: 768px) {
   main.view-catalog {
@@ -1454,6 +1628,64 @@ main.view-catalog {
   .lists-page .subviews,
   .cat .subviews {
     margin-bottom: 0;
+  }
+
+  /* The whole wardrobe on one page: the list is the way to a category, and the sheet has room for four columns. */
+  .cat.spread .cat-panes {
+    grid-template-columns: minmax(200px, 280px) minmax(0, 880px);
+  }
+
+  .cat-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    min-height: 0;
+    padding-bottom: 24px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .cat-sheet .cat-detail {
+    flex: none;
+    padding-bottom: 0;
+    overflow: visible;
+  }
+
+  .cat-sheet :focus-visible {
+    outline-offset: -2px;
+  }
+
+  .cat.counted .cat-part {
+    grid-template-columns: 3ch minmax(0, 1fr) 20ch 7ch;
+    column-gap: 16px;
+  }
+
+  .cat.counted .cat-part .cat-text {
+    max-width: none;
+    text-align: left;
+  }
+
+  .cat.counted .cat-part .cat-flag {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .cat.counted .cat-add,
+  .cat.counted .cat-edit {
+    gap: 16px;
+  }
+
+  .cat.counted .cat-add {
+    padding-right: calc(7ch + 16px + 44px);
+  }
+
+  .cat.counted .cat-edit {
+    padding-right: calc(7ch + 16px);
+  }
+
+  .cat.counted .cat-add .cat-text,
+  .cat.counted .cat-edit .cat-text {
+    width: 20ch;
   }
 
   /* Side by side, the title takes two thirds of the row that is being changed. */
@@ -2435,6 +2667,7 @@ button.refresh[aria-busy='true'] {
 .reader::-webkit-scrollbar,
 .cat-list::-webkit-scrollbar,
 .cat-detail::-webkit-scrollbar,
+.cat-sheet::-webkit-scrollbar,
 .picker::-webkit-scrollbar,
 .article-body pre::-webkit-scrollbar,
 .article-body table::-webkit-scrollbar,
@@ -2453,6 +2686,7 @@ button.refresh[aria-busy='true'] {
 .reader::-webkit-scrollbar-thumb,
 .cat-list::-webkit-scrollbar-thumb,
 .cat-detail::-webkit-scrollbar-thumb,
+.cat-sheet::-webkit-scrollbar-thumb,
 .picker::-webkit-scrollbar-thumb,
 .article-body pre::-webkit-scrollbar-thumb,
 .article-body table::-webkit-scrollbar-thumb,
@@ -2471,6 +2705,7 @@ button.refresh[aria-busy='true'] {
   .reader,
   .cat-list,
   .cat-detail,
+  .cat-sheet,
   .picker,
   .article-body pre,
   .article-body table,

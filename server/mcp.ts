@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { Parser } from 'htmlparser2'
-import { CATALOGS, MAX_ENTRY_NAME, MAX_LABEL, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
+import { CATALOGS, COUNTED_ROWS, countOf, flagOf, FLAGS, MAX_COUNT, MAX_ENTRY_NAME, MAX_LABEL, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
 import { Clock } from '../shared/hlc.ts'
 import { ARTICLE_WINDOW } from '../shared/limits.ts'
 import { byPosition, planMove, positionAtEnd, type Positioned } from '../shared/order.ts'
@@ -99,11 +99,13 @@ const CATALOG = {
   type: 'string',
   enum: Object.keys(CATALOGS),
   description:
-    'Which catalogue. Each holds entries with rows of a label and a detail. hardware: machines; part and model. games: platforms; game title and note. gym: programs; exercise and sets x reps (a row marked "clip" has a picture or video of the movement, which the user adds in VOID). recipes: recipes; ingredient and amount.',
+    'Which catalogue. Each holds entries with rows of a label and a detail. hardware: machines; part and model. games: platforms; game title and note. gym: programs; exercise and sets x reps (a row marked "clip" has a picture or video of the movement, which the user adds in VOID). recipes: recipes; ingredient and amount. wardrobe: categories of clothes; item and size, with a count (how many; 0 for one that is wanted and not owned) and an optional flag (improve, find, give, todo).',
 }
+const COUNT = { type: 'integer', minimum: 0, maximum: MAX_COUNT, description: 'Wardrobe only: how many there are. Left out on a new row: 1.' }
+const FLAG = { type: 'string', enum: [...FLAGS, ''], description: 'Wardrobe only: what is to be done about the item. Empty takes the flag away.' }
 const ROWS = {
   type: 'array',
-  items: object({ label: TEXT, detail: TEXT }, ['label']),
+  items: object({ label: TEXT, detail: TEXT, count: COUNT, flag: FLAG }, ['label']),
   description: 'Rows, in order. For a recipe an ingredient with its amount may stand whole in the label ("50 g butter").',
 }
 
@@ -238,6 +240,20 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
     return id as CatalogId
   }
 
+  const counted = (catalog: CatalogId) => COUNTED_ROWS.includes(CATALOGS[catalog].rows)
+
+  /** The count and the flag given for a row, which only a counted catalogue takes. Nothing given: nothing. */
+  function countAndFlag(catalog: CatalogId, args: Args, fresh: boolean): Fields {
+    const count = whole(args, 'count', 0, MAX_COUNT)
+    const word = text(args, 'flag')
+    if (!counted(catalog)) {
+      if (count !== undefined || word) throw new ToolProblem('Only the wardrobe has a count and a flag.')
+      return {}
+    }
+    if (word && !flagOf(word)) throw new ToolProblem(`"flag" must be one of ${FLAGS.join(', ')}, or empty.`)
+    return { ...(count !== undefined ? { count } : fresh ? { count: 1 } : {}), ...(word !== undefined ? { flag: flagOf(word) } : fresh ? { flag: '' } : {}) }
+  }
+
   function entryOut(catalog: CatalogId, entry: Rec, rows: Rec[], steps: Rec[]) {
     const { parent, detail } = CATALOGS[catalog]
     const own = rows.filter((row) => row[parent] === entry.id)
@@ -254,7 +270,13 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
       id: entry.id,
       name: String(entry.name ?? ''),
       ...(entry.note ? { note: String(entry.note) } : {}),
-      rows: own.map((row) => ({ id: row.id, label: String(row.label ?? ''), ...(row[detail] ? { detail: String(row[detail]) } : {}), ...(row.file ? { clip: true } : {}) })),
+      rows: own.map((row) => ({
+        id: row.id,
+        label: String(row.label ?? ''),
+        ...(row[detail] ? { detail: String(row[detail]) } : {}),
+        ...(row.file ? { clip: true } : {}),
+        ...(counted(catalog) ? { count: countOf(row.count), ...(flagOf(row.flag) ? { flag: flagOf(row.flag) } : {}) } : {}),
+      })),
       ...(said.length > 0 ? { steps: said } : {}),
     }
   }
@@ -265,7 +287,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
     return given.map((row, i) => ({
       collection: rows,
       id: newId(),
-      fields: { [parent]: entryId, label: needed(row, 'label', MAX_LABEL), [detail]: text(row, 'detail') ?? '', position: positions[i]! },
+      fields: { [parent]: entryId, label: needed(row, 'label', MAX_LABEL), [detail]: text(row, 'detail') ?? '', position: positions[i]!, ...countAndFlag(catalog, row, true) },
     }))
   }
 
@@ -506,8 +528,8 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
     {
       name: 'catalog_row_update',
       title: 'Change a row of an entry',
-      description: 'Changes one row, by its id: its label, its detail (an empty detail clears it), or its place among the rows of its entry. Only what is given changes.',
-      inputSchema: object({ catalog: CATALOG, id: TEXT, label: TEXT, detail: TEXT, index: INDEX }, ['catalog', 'id']),
+      description: 'Changes one row, by its id: its label, its detail (an empty detail clears it), its count and flag in the wardrobe, or its place among the rows of its entry. Only what is given changes.',
+      inputSchema: object({ catalog: CATALOG, id: TEXT, label: TEXT, detail: TEXT, count: COUNT, flag: FLAG, index: INDEX }, ['catalog', 'id']),
       run: (args) => {
         const catalog = catalogOf(args)
         const { rows, parent, detail } = CATALOGS[catalog]
@@ -518,7 +540,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
         if (label === '') throw new ToolProblem('A row needs its label. Nothing here deletes a row: the user does that in VOID.')
         const siblings = allRows.filter((other) => other[parent] === row[parent])
         const index = whole(args, 'index', 0, siblings.length)
-        const fields: Fields = { ...(label ? { label } : {}), ...(newDetail !== undefined ? { [detail]: newDetail } : {}) }
+        const fields: Fields = { ...(label ? { label } : {}), ...(newDetail !== undefined ? { [detail]: newDetail } : {}), ...countAndFlag(catalog, args, false) }
         write([...(Object.keys(fields).length > 0 ? [{ collection: rows, id: row.id, fields }] : []), ...(index === undefined ? [] : moved(rows, siblings, row.id, index))])
         return { id: row.id, label: label || String(row.label ?? '') }
       },
@@ -700,7 +722,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
   }))
 
   const INSTRUCTIONS =
-    'VOID is the user\'s own home app: lists of tasks and notes, four catalogues (hardware, games, gym programs, recipes), a feed reader, and a wall of kept things called Vision. ' +
+    'VOID is the user\'s own home app: lists of tasks and notes, five catalogues (hardware, games, gym programs, recipes, wardrobe), a feed reader, and a wall of kept things called Vision. ' +
     'Read before you write: the read tools give the ids the other tools take. Lists, entries and recipes may also be named by their whole name. ' +
     'What you change shows on the user\'s devices at once. No tool deletes anything: the user does that in VOID.'
 
