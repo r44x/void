@@ -11,6 +11,7 @@ import { MAX_OPS_PER_REQUEST, parseOp } from '../shared/schema.ts'
 import type { Db } from './db.ts'
 import type { Picture } from './feeds/images.ts'
 import { FeedProblem, type FeedService } from './feeds/service.ts'
+import { createMcp, holdsToken, mcpToken, setMcp } from './mcp.ts'
 import { applyOps, changesSince, currentRev, exportTodos, getEpoch, renewEpoch, serverWins } from './records.ts'
 import { VisionProblem, type Vision } from './vision/service.ts'
 
@@ -141,6 +142,21 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
     renewEpoch(db, false)
   }
 
+  /** Saves writes, tells every open device, and does what follows from them. Gives back the latest revision. */
+  const commit = (ops: Op[]): number => {
+    const { rev, changed } = applyOps(db, ops)
+    if (changed) broadcast('rev', String(rev))
+    for (const op of ops) {
+      if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
+    }
+    // What was deleted may have had a file: an item of the wall, or a picture in a list.
+    for (const collection of ['vision', 'todos'] as const) {
+      vision.itemsDeleted(ops.filter((op) => op.collection === collection && op.deleted).map((op) => op.id), collection)
+    }
+    return rev
+  }
+  const mcp = createMcp({ db, feeds, version: info.version, commit })
+
   app.get('/api/status', (c) => {
     noStore(c)
     return c.json({ ...info, now: new Date().toISOString(), ...health?.() })
@@ -178,15 +194,7 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
       else if (!modern) return c.json({ error: 'bad_op', detail: op }, 400)
       else refused.push({ index, reason: op })
     }
-    const { rev, changed } = applyOps(db, parsed)
-    if (changed) broadcast('rev', String(rev))
-    for (const op of parsed) {
-      if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
-    }
-    // What was deleted may have had a file: an item of the wall, or a picture in a list.
-    for (const collection of ['vision', 'todos'] as const) {
-      vision.itemsDeleted(parsed.filter((op) => op.collection === collection && op.deleted).map((op) => op.id), collection)
-    }
+    const rev = commit(parsed)
     const answer: SyncResponse = { epoch: serverEpoch, rev, reset: false, records: changesSince(db, since) }
     if (refused.length > 0) answer.refused = refused
     return c.json(answer)
@@ -392,6 +400,58 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
     return new Response(Readable.toWeb(Readable.from(stream)) as BodyInit, {
       headers: { 'Content-Type': 'application/zip', 'Content-Disposition': savedAs(name), 'Cache-Control': 'no-store' },
     })
+  })
+
+  // --- MCP: the door an assistant comes in by (see mcp.ts) --------------------
+
+  const mcpState = (token: string | null) => ({ on: token !== null, token })
+
+  app.get('/api/mcp', (c) => {
+    noStore(c)
+    return c.json(mcpState(mcpToken(db)))
+  })
+
+  // Turning it on makes a new token, so turning it on again shuts out whoever held the old one.
+  app.post('/api/mcp', bodyLimit({ maxSize: 1024 }), async (c) => {
+    noStore(c)
+    const body = await readJson(c)
+    if (typeof body?.on !== 'boolean') return c.json({ error: 'bad_request' }, 400)
+    return c.json(mcpState(setMcp(db, body.on)))
+  })
+
+  app.all('/mcp', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+    noStore(c)
+    const token = mcpToken(db)
+    if (token === null) return c.json({ error: 'mcp_off' }, 404)
+    // An assistant's program is not a web page. A page of another site, open in a browser that can reach VOID, is turned away.
+    const from = c.req.header('sec-fetch-site')
+    const origin = c.req.header('origin')
+    const foreign = origin !== undefined && URL.parse(origin)?.host !== c.req.header('host')
+    if (foreign || (from !== undefined && from !== 'same-origin' && from !== 'none')) return c.json({ error: 'cross_site' }, 403)
+    if (!holdsToken(c.req.header('authorization'), token)) {
+      c.header('WWW-Authenticate', 'Bearer')
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    // Answers are whole, never a stream, so there is nothing to listen to and no session to end.
+    if (c.req.method !== 'POST') {
+      c.header('Allow', 'POST')
+      return c.json({ error: 'method_not_allowed' }, 405)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400)
+    }
+    const header = (name: string) => c.req.header(name)
+    // Several messages in one request, which only the protocol of early 2025 allows, are answered together.
+    if (Array.isArray(body)) {
+      const answers = body.flatMap((message) => mcp.handle(message, header).body ?? [])
+      return answers.length > 0 ? c.json(answers) : c.body(null, 202)
+    }
+    const answer = mcp.handle(body, header)
+    // A message that asks for nothing back (a notification) is only acknowledged.
+    return answer.body === null ? c.body(null, 202) : c.json(answer.body, answer.status as 200)
   })
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))

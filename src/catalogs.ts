@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { CATALOGS, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
 import type { SyncRecord } from '../shared/records.ts'
-import { byPosition, planMove, positionAtEnd } from './order.ts'
+import { byPosition, planMove, positionAtEnd } from '../shared/order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
 
 /**
@@ -19,8 +19,7 @@ export type NewStep = { text: string; from: number | null; to: number | null }
 /** The user's own order, set by dragging, or by name. */
 export type Order = 'own' | 'name'
 
-export const MAX_ENTRY_NAME = 120
-export const MAX_LABEL = 80
+export { MAX_ENTRY_NAME, MAX_LABEL } from '../shared/catalogs.ts'
 
 const alphabet = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 

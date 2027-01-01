@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { VisionFile, VisionLink } from '../../shared/protocol.ts'
 import { MAX_TEXT } from '../../shared/schema.ts'
-import { planFirst, planMove } from '../order.ts'
+import { planFirst, planMove } from '../../shared/order.ts'
 import { getCollection, newId, useCollection, writeMany, type Change } from '../sync/store.ts'
 import { MAX_NOTE, tagsOf, toItems, whatIs, type Item } from './item.ts'
 

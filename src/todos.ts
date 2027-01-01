@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { byPosition, planMove, positionAtEnd } from './order.ts'
+import { byPosition, planMove, positionAtEnd } from '../shared/order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
 import type { VisionFile } from '../shared/protocol.ts'
 import type { SyncRecord } from '../shared/records.ts'

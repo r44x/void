@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { ACCENTS, DEFAULT_APPEARANCE, DENSITIES, FEED_LAYOUTS, FONTS, TEXT_SIZES, THEMES, type Appearance } from '../appearance.ts'
 import { changeAppearance, resetAppearance, useAppearance } from '../appearanceStore.ts'
+import { McpSection } from './McpSection.tsx'
 import { Steady } from './parts.tsx'
 import { StatusSections } from './StatusSections.tsx'
 
@@ -116,6 +117,8 @@ export function SettingsView({ toStatus = false }: { toStatus?: boolean }) {
         </div>
         <p className="dim hint">These choices are kept with your lists and feeds, so every device follows them.</p>
       </section>
+
+      <McpSection />
 
       <StatusSections />
     </>

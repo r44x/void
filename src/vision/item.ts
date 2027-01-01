@@ -1,6 +1,6 @@
 import type { SyncRecord } from '../../shared/records.ts'
 import { LONG_TEXT, MAX_TEXT } from '../../shared/schema.ts'
-import { byPosition } from '../order.ts'
+import { byPosition } from '../../shared/order.ts'
 
 /**
  * What a thing on the Vision wall is, and everything about one that needs neither the screen nor the

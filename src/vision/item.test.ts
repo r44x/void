@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { SyncRecord } from '../../shared/records.ts'
-import { planFirst } from '../order.ts'
+import { planFirst } from '../../shared/order.ts'
 import { cleanTag, matches, sizeWords, siteOf, tagCounts, tagsOf, timeWords, toItems, whatIs, whatWasShared, type Item } from './item.ts'
 
 const record = (id: string, data: SyncRecord['data']): SyncRecord => ({ collection: 'vision', id, data, stamps: {}, deleted: false })

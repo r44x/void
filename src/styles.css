@@ -2506,6 +2506,40 @@ button.refresh[aria-busy='true'] {
   margin-top: 0;
 }
 
+/* ---- settings: what to paste into Claude to let it in ---- */
+
+.mcp-token {
+  overflow-wrap: anywhere;
+}
+
+.mcp-for {
+  margin: 16px 0 8px;
+  color: var(--dim);
+  font-size: var(--small);
+  font-weight: 400;
+  line-height: var(--small-line);
+}
+
+.copyable {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.copyable pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: var(--small);
+  line-height: var(--small-line);
+  user-select: all;
+}
+
 /* Where the sync word in the top bar leads: a little air above the heading it lands on. */
 #status {
   scroll-margin-top: 16px;

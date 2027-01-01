@@ -76,6 +76,22 @@ export function changesSince(db: Db, since: number): SyncRecord[] {
   return rows.map(toRecord)
 }
 
+export type LiveRecord = { id: string; position?: string; [field: string]: unknown }
+
+/** Every record of a collection that is not deleted, as its id and its fields. */
+export function liveRecords(db: Db, collection: string): LiveRecord[] {
+  return (db.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').all(collection) as { id: string; data: string }[]).map((row) => ({
+    ...(JSON.parse(row.data) as Record<string, unknown>),
+    id: row.id,
+  }))
+}
+
+/** The stamps a record's fields were last written with. None for a record that is not there. */
+export function stampsOf(db: Db, collection: string, id: string): string[] {
+  const row = db.prepare('SELECT stamps FROM records WHERE collection = ? AND id = ?').get(collection, id) as { stamps: string } | undefined
+  return row ? Object.values(JSON.parse(row.stamps) as Record<string, string>) : []
+}
+
 type Exported = {
   exportedAt: string
   lists: { name: string; tasks: { text: string; done: boolean }[] }[]
@@ -91,11 +107,7 @@ type ExportedEntry = { name: string; note?: string; rows: { label: string; detai
 
 /** Every list with its tasks, and every catalogue's entries with their rows, in order, for the Export button. */
 export function exportTodos(db: Db): Exported {
-  const live = (collection: string) =>
-    (db.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').all(collection) as { id: string; data: string }[]).map((row) => ({
-      id: row.id,
-      ...(JSON.parse(row.data) as Record<string, unknown>),
-    })) as { id: string; position?: string; [field: string]: unknown }[]
+  const live = (collection: string) => liveRecords(db, collection)
   const inOrder = <T extends { id: string; position?: string }>(rows: T[]) =>
     rows.sort((a, b) => (a.position === b.position ? (a.id < b.id ? -1 : 1) : String(a.position) < String(b.position) ? -1 : 1))
   const todos = inOrder(live('todos'))

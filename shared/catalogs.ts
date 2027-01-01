@@ -17,3 +17,7 @@ export type CatalogId = keyof typeof CATALOGS
 
 /** Where the steps of recipes are kept: the one catalogue whose entries have more than rows and a note. */
 export const RECIPE_STEPS = 'recipeSteps'
+
+/** The longest name of an entry, and the longest label of a row. */
+export const MAX_ENTRY_NAME = 120
+export const MAX_LABEL = 80

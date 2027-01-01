@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { SyncRecord } from '../../shared/records.ts'
-import { byPosition, positionAtEnd } from '../order.ts'
+import { byPosition, positionAtEnd } from '../../shared/order.ts'
 import { getCollection, newId, useCollection, write } from '../sync/store.ts'
 import { forecastUrl, parseForecast, parsePlaces, searchUrl, type Forecast, type FoundPlace } from './forecast.ts'
 
