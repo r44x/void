@@ -52,6 +52,33 @@ registerRoute(
 registerRoute(({ url }) => url.pathname.startsWith('/api/vision/small/'), new CacheFirst({ cacheName: 'void-vision' }))
 
 /**
+ * The clips of exercises, which the page keeps whole (vision/smalls.ts), play without the server. A player
+ * asks for a video in parts, so a part is cut from the kept file. Any other file of Vision goes to the server as before.
+ */
+registerRoute(
+  ({ url, request }) => request.method === 'GET' && url.pathname.startsWith('/api/vision/file/') && url.search === '',
+  async ({ request }) => {
+    const kept = await (await caches.open('void-clips')).match(request.url)
+    if (!kept) return fetch(request)
+    const asked = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') ?? '')
+    if (!asked) return kept
+    const whole = await kept.blob()
+    const start = Number(asked[1])
+    const end = asked[2] ? Math.min(Number(asked[2]), whole.size - 1) : whole.size - 1
+    if (start >= whole.size || end < start) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${whole.size}` } })
+    return new Response(whole.slice(start, end + 1), {
+      status: 206,
+      headers: {
+        'Content-Type': kept.headers.get('Content-Type') ?? 'application/octet-stream',
+        'Content-Range': `bytes ${start}-${end}/${whole.size}`,
+        'Content-Length': String(end - start + 1),
+        'Accept-Ranges': 'bytes',
+      },
+    })
+  },
+)
+
+/**
  * What another app shares to VOID arrives as a form posted to /share (see share_target in vite.config.ts).
  * It is put down on the device, and VOID opens on the wall, where the page picks it up (vision/start.ts).
  * This works offline too: the words go on the wall at once, the files when the server is next in reach.

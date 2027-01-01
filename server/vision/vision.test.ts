@@ -362,6 +362,42 @@ test('a picture in a list is kept while its line is, goes with it, and comes wit
   assert.equal(vision.usage().files, 1)
 })
 
+test('the clip of an exercise is kept while its row is, goes with it, and comes with the archive', async (t) => {
+  let clock = Date.UTC(2026, 0, 1)
+  const { upload, sync, app, vision } = setup(t, { now: () => clock })
+  const jpeg = await photo(300, 200)
+  await upload('cccccccc01', 'curl.gif', jpeg)
+  await upload('cccccccc02', 'row.gif', jpeg)
+  const res = await sync([
+    { collection: 'gymPrograms', id: 'monday', ts: stamp(1), fields: { name: 'Monday', position: 'a0' } },
+    { collection: 'gymExercises', id: 'e1', ts: stamp(2), fields: { parentId: 'monday', label: 'Curl', detail: '3 x 12', position: 'a1', file: 'cccccccc01', small: 'cccccccc01', w: 300, h: 200, clip: 'image' } },
+    { collection: 'gymExercises', id: 'e2', ts: stamp(3), fields: { parentId: 'monday', label: 'Row', detail: '', position: 'a0', file: 'cccccccc02', small: '', w: 0, h: 0, clip: 'video' } },
+    { collection: 'gymExercises', id: 'e3', ts: stamp(4), fields: { parentId: 'monday', label: 'Plank', detail: '', position: 'a2' } },
+  ])
+  assert.equal(res.status, 200)
+
+  clock += 30 * 24 * 60 * 60 * 1000
+  assert.equal(vision.sweep(), 0, 'a row points at each of them')
+  assert.equal((await app.request('/api/vision/file/cccccccc01')).status, 200)
+
+  const files = unzip(Buffer.from(await (await app.request('/api/vision/archive.zip')).arrayBuffer()))
+  assert.deepEqual([...files.keys()], ['vision.json', 'clips/row.gif', 'clips/curl.gif'])
+  assert.deepEqual(JSON.parse(files.get('vision.json')!.toString()).clips, [
+    { of: 'Monday', row: 'Row', file: 'clips/row.gif' },
+    { of: 'Monday', row: 'Curl', file: 'clips/curl.gif' },
+  ])
+
+  // A clip taken away leaves its file to the sweep; a row deleted takes its file with it.
+  await sync([{ collection: 'gymExercises', id: 'e1', ts: stamp(10), fields: { file: '', small: '', w: 0, h: 0, clip: '' } }])
+  assert.equal((await app.request('/api/vision/file/cccccccc01')).status, 200)
+  clock += 8 * 24 * 60 * 60 * 1000
+  assert.equal(vision.sweep(), 1)
+  assert.equal((await app.request('/api/vision/file/cccccccc01')).status, 404)
+  await sync([{ collection: 'gymExercises', id: 'e2', ts: stamp(11), deleted: true }])
+  assert.equal((await app.request('/api/vision/file/cccccccc02')).status, 404)
+  assert.equal(vision.usage().files, 0)
+})
+
 test('files nothing points at are cleared after a week, stopped uploads after a day', async (t) => {
   let clock = Date.UTC(2026, 0, 1)
   const { upload, piece, sync, app, vision, dir } = setup(t, { now: () => clock })

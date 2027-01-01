@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CATALOGS, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
+import { CATALOGS, CLIP_ROWS, RECIPE_STEPS, type CatalogId } from '../shared/catalogs.ts'
 import type { SyncRecord } from '../shared/records.ts'
 import { byPosition, planMove, positionAtEnd } from '../shared/order.ts'
 import { getCollection, newId, useCollection, write, writeMany, type Change } from './sync/store.ts'
@@ -9,8 +9,10 @@ import { getCollection, newId, useCollection, write, writeMany, type Change } fr
  * entry rows of two texts. An entry's name carries whatever else is to be said of it as a whole.
  */
 export type Entry = { id: string; name: string; note: string; position: string }
-/** One row of an entry. Either text may be empty, never both. */
-export type Row = { id: string; entryId: string; label: string; detail: string; position: string }
+/** A row's clip: the file the server keeps, its small picture if any, its size where known, and whether it moves as a picture or plays as a video. */
+export type RowClip = { file: string; small: string; w: number; h: number; clip: 'image' | 'video' }
+/** One row of an entry. Either text may be empty, never both. A row without a clip has an empty `file`. */
+export type Row = { id: string; entryId: string; label: string; detail: string; position: string; file: string; small: string; w: number; h: number; clip: '' | 'image' | 'video' }
 export type NewRow = { label: string; detail: string }
 /** A step of a recipe: what is done, and the first and last row it is done to (none for a step said before the rows). */
 export type Step = { id: string; entryId: string; text: string; from: string; to: string; position: string }
@@ -43,7 +45,22 @@ function toRows(catalog: CatalogId, records: SyncRecord[]): Row[] {
     if (typeof entryId === 'string' && typeof data.position === 'string') {
       const label = typeof data.label === 'string' ? data.label : ''
       const text = data[detail]
-      if (label || text) rows.push({ id, entryId, label, detail: typeof text === 'string' ? text : '', position: data.position })
+      const file = typeof data.file === 'string' ? data.file : ''
+      const size = (value: unknown) => (typeof value === 'number' && value > 0 ? value : 0)
+      if (label || text) {
+        rows.push({
+          id,
+          entryId,
+          label,
+          detail: typeof text === 'string' ? text : '',
+          position: data.position,
+          file,
+          small: file && typeof data.small === 'string' ? data.small : '',
+          w: size(data.w),
+          h: size(data.h),
+          clip: !file ? '' : data.clip === 'video' ? 'video' : 'image',
+        })
+      }
     }
   }
   return rows.sort(byPosition)
@@ -178,6 +195,18 @@ export function addRows(catalog: CatalogId, entryId: string, rows: NewRow[]): vo
 
 export function setRow(catalog: CatalogId, id: string, row: NewRow): void {
   write(CATALOGS[catalog].rows, id, { fields: { label: row.label, [CATALOGS[catalog].detail]: row.detail } })
+}
+
+/** Gives a row its clip, or with null takes it away. The file of a clip taken away is cleared by the server in time. */
+export function setRowClip(catalog: CatalogId, id: string, clip: RowClip | null): void {
+  write(CATALOGS[catalog].rows, id, { fields: clip ?? { file: '', small: '', w: 0, h: 0, clip: '' } })
+}
+
+/** Every clip there is, for keeping on this device: the whole file, and its small picture where it has one. */
+export function currentClips(): { file: string; small: string }[] {
+  return CLIP_ROWS.flatMap((collection) =>
+    getCollection(collection).flatMap(({ data }) => (typeof data.file === 'string' && data.file ? [{ file: data.file, small: typeof data.small === 'string' ? data.small : '' }] : [])),
+  )
 }
 
 /** Deletes a row. A step that began or ended at it begins or ends at the row beside it; a step on it alone goes with it. */

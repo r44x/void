@@ -1,3 +1,4 @@
+import { currentClips } from '../catalogs.ts'
 import { currentListSmalls } from '../todos.ts'
 import type { LocalDb } from '../sync/localDb.ts'
 import { onStoreChange } from '../sync/store.ts'
@@ -6,7 +7,7 @@ import { whatWasShared } from './item.ts'
 import { addLink, addNote, currentItems } from './items.ts'
 import { startLinks } from './links.ts'
 import { startPosters } from './posters.ts'
-import { keepSmalls } from './smalls.ts'
+import { keepClips, keepSmalls } from './smalls.ts'
 import { addFiles, startUploads } from './uploads.ts'
 
 /** Shares already taken up in this visit: a file stays in the inbox until the server has it. */
@@ -48,7 +49,11 @@ export function startVision(db: LocalDb): void {
   let soon: ReturnType<typeof setTimeout> | undefined
   const keep = () => {
     clearTimeout(soon)
-    soon = setTimeout(() => void keepSmalls([...currentItems().map((item) => item.small), ...currentListSmalls()]), 2_000)
+    soon = setTimeout(() => {
+      const clips = currentClips()
+      void keepSmalls([...currentItems().map((item) => item.small), ...currentListSmalls(), ...clips.map((clip) => clip.small)])
+      void keepClips(clips.map((clip) => clip.file))
+    }, 2_000)
   }
   onStoreChange(keep)
   addEventListener('online', keep)

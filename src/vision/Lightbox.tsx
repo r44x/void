@@ -3,7 +3,7 @@ import { Icon } from '../icons.tsx'
 import { fileUrl, saveUrl, sizeWords, smallUrl } from './item.ts'
 
 /** What is shown: an item of the wall, or a picture kept for a list, whose weight is not known here. */
-export type Picture = { id: string; file: string; small: string; w: number; h: number; name: string; size?: number }
+export type Picture = { id: string; file: string; small: string; w: number; h: number; name: string; size?: number; /** A short video that loops without sound, in place of a picture. */ video?: boolean }
 
 /**
  * A picture at its full size, over the whole window. The small picture shows at once and the
@@ -50,15 +50,19 @@ export function Lightbox({ item, onClose, onStep }: { item: Picture; onClose: ()
           <Icon name="close" />
         </button>
       </p>
-      <img
-        key={item.id}
-        className={known ? 'v-light-pic sized' : 'v-light-pic'}
-        src={noOriginal && small ? small : fileUrl(item.file)}
-        alt=""
-        draggable={false}
-        style={style}
-        onError={() => setFailed(item.id)}
-      />
+      {item.video ? (
+        <video key={item.id} className={known ? 'v-light-pic sized' : 'v-light-pic'} src={fileUrl(item.file)} style={style} autoPlay loop muted playsInline />
+      ) : (
+        <img
+          key={item.id}
+          className={known ? 'v-light-pic sized' : 'v-light-pic'}
+          src={noOriginal && small ? small : fileUrl(item.file)}
+          alt=""
+          draggable={false}
+          style={style}
+          onError={() => setFailed(item.id)}
+        />
+      )}
     </dialog>
   )
 }

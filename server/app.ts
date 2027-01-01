@@ -5,6 +5,7 @@ import { compress } from 'hono/compress'
 import { streamSSE } from 'hono/streaming'
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
+import { CLIP_ROWS } from '../shared/catalogs.ts'
 import type { ArticlesResponse, SyncResponse } from '../shared/protocol.ts'
 import type { Op } from '../shared/records.ts'
 import { MAX_OPS_PER_REQUEST, parseOp } from '../shared/schema.ts'
@@ -149,8 +150,8 @@ export function createApp({ info, db, feeds, vision, health, staticRoot, pingEve
     for (const op of ops) {
       if (op.collection === 'articleState' && op.fields?.saved === true) feeds.articleSaved(Number(op.id))
     }
-    // What was deleted may have had a file: an item of the wall, or a picture in a list.
-    for (const collection of ['vision', 'todos'] as const) {
+    // What was deleted may have had a file: an item of the wall, a picture in a list, or the clip of an exercise.
+    for (const collection of ['vision', 'todos', ...CLIP_ROWS]) {
       vision.itemsDeleted(ops.filter((op) => op.collection === collection && op.deleted).map((op) => op.id), collection)
     }
     return rev

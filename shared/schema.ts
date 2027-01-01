@@ -21,13 +21,13 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
    * The other catalogues among the sub views of Lists (see shared/catalogs.ts), each an entry collection and a
    * row collection of one shape: a row belongs to the entry whose id is its `parentId`, and says two things,
    * its `label` and its `detail`. Games: platforms and their games (title, note). Gym: programs and their
-   * exercises (exercise, sets and reps; one with no detail is a heading). Recipes: a recipe, whose `note` is
+   * exercises (exercise, sets and reps), each of which may carry a clip of the movement (see CLIP_ROWS). Recipes: a recipe, whose `note` is
    * its method, and its ingredients (ingredient, amount).
    */
   gamePlatforms: { name: 'string', note: 'string', position: 'string' },
   games: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   gymPrograms: { name: 'string', note: 'string', position: 'string' },
-  gymExercises: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
+  gymExercises: { parentId: 'string', label: 'string', detail: 'string', position: 'string', file: 'string', small: 'string', w: 'number', h: 'number', clip: 'string' },
   recipes: { name: 'string', note: 'string', position: 'string' },
   recipeIngredients: { parentId: 'string', label: 'string', detail: 'string', position: 'string' },
   /**

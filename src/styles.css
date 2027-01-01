@@ -1019,6 +1019,8 @@ main.view-catalog {
   --cat-label: 12ch;
   /* The least width the ingredients keep beside a recipe's steps. */
   --cat-first: 130px;
+  /* How wide the clip of an exercise is. */
+  --clip: 96px;
 }
 
 .cat-entry,
@@ -1214,18 +1216,56 @@ main.view-catalog {
   text-align: left;
 }
 
-/* A row that is a heading (a day of a program) stands apart from the rows before it, over a rule. */
-.cat-row.heading {
-  margin-top: 16px;
-  border-bottom: 1px solid var(--rule);
+/* ---- a row's clip: a moving picture or a short video of an exercise, looping before its name ---- */
+
+/* Every clip has one size, whatever its own shape, so the names beside them stand in one column. */
+.cat-clip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--clip);
+  aspect-ratio: 4 / 3;
+  margin: 8px 16px 8px 0;
+  overflow: hidden;
+  background: var(--raised);
+  font-size: var(--small);
+  text-align: center;
+  cursor: zoom-in;
 }
 
-.cat-row.heading:first-child {
-  margin-top: 0;
+.cat-clip.sending {
+  cursor: default;
 }
 
-.cat-row.heading .cat-label {
-  font-weight: 500;
+.cat-clip img,
+.cat-clip video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* What is done to an open row: give it a clip, take the clip away, delete it. */
+.cat-acts {
+  flex: none;
+  display: flex;
+}
+
+/* Three of them do not fit beside the row's fields: they go under them. */
+.cat-row:has(> .cat-acts.several) {
+  flex-wrap: wrap;
+}
+
+.cat-acts.several {
+  order: 1;
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+/* Beside a clip the row is tall, and its handle stands at the middle of it as its texts do. */
+.cat-row:has(> .cat-clip) > .handle {
+  align-self: center;
 }
 
 /* ---- recipes: the steps, a table beside the ingredients ---- */
@@ -1383,6 +1423,7 @@ main.view-catalog {
   .cat {
     --cat-label: 15ch;
     --cat-first: 200px;
+    --clip: 128px;
     gap: 8px;
     height: calc(100dvh - 80px);
   }

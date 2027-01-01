@@ -19,6 +19,7 @@ import {
   renameEntry,
   setEntryNote,
   setRow,
+  setRowClip,
   setStep,
   useEntries,
   useRowsByEntry,
@@ -30,6 +31,9 @@ import {
 } from '../catalogs.ts'
 import { useMediaQuery } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
+import { fileUrl } from '../vision/item.ts'
+import { Lightbox } from '../vision/Lightbox.tsx'
+import { addClip, dropUpload, useUploads } from '../vision/uploads.ts'
 import { isSeveralLines, pastedCatalogEntry, pastedRecipeTable, pastedRows, type PasteRules } from '../pasted.ts'
 import { tableFromHtml } from '../pastedTable.ts'
 import { Link, navigate } from '../router.tsx'
@@ -51,8 +55,8 @@ type Kind = {
   count: boolean
   /** Whether labels already in use are offered while one is typed. */
   suggest: boolean
-  /** Whether a row with no detail is a heading over the rows after it. */
-  headings: boolean
+  /** Whether a row may carry a clip: a moving picture or a short video, looping beside it (an exercise's movement). */
+  clips: boolean
   split: PasteRules['split']
   /** Whether a whole entry pasted may bring its note with it (a recipe's method). */
   method: boolean
@@ -81,7 +85,7 @@ const KINDS: Record<CatalogId, Kind> = {
     layout: 'table',
     count: true,
     suggest: true,
-    headings: false,
+    clips: false,
     split: 'colon',
     method: false,
     steps: false,
@@ -102,7 +106,7 @@ const KINDS: Record<CatalogId, Kind> = {
     layout: 'titled',
     count: true,
     suggest: false,
-    headings: false,
+    clips: false,
     split: 'none',
     method: false,
     steps: false,
@@ -123,7 +127,7 @@ const KINDS: Record<CatalogId, Kind> = {
     layout: 'titled',
     count: false,
     suggest: true,
-    headings: true,
+    clips: true,
     split: 'sets',
     method: false,
     steps: false,
@@ -134,7 +138,7 @@ const KINDS: Record<CatalogId, Kind> = {
       detail: 'sets and reps',
       row: ['line', 'lines'],
       noEntries: 'No programs yet. Name the first one below, or paste one: its first line becomes the name and the others its exercises.',
-      noRows: 'No exercises yet. Add one below. A line without sets and reps becomes a heading, for a day of the program.',
+      noRows: 'No exercises yet. Add one below. Open an exercise to give it a clip of the movement: a GIF or a short video.',
       note: 'add a note',
     },
   },
@@ -144,7 +148,7 @@ const KINDS: Record<CatalogId, Kind> = {
     layout: 'titled',
     count: false,
     suggest: true,
-    headings: false,
+    clips: false,
     split: 'colon',
     method: true,
     steps: true,
@@ -439,20 +443,103 @@ function EntryPanel({ entry, rows, steps, back }: { entry: Entry; rows: Row[]; s
   )
 }
 
-/** One row of an entry. Pressing it opens its two texts for editing, with the caret in the one that was pressed. */
+/** What a clip may be: a picture that moves, or a short video. A still picture is taken too. */
+const CLIP_TYPES = 'image/gif,image/webp,image/apng,image/png,image/jpeg,image/avif,video/webm,video/mp4'
+
+/**
+ * A row's clip, looping without sound. A picture that moves does so by itself; a video plays while it is in
+ * sight and rests otherwise. Without the server a clip this device has not kept shows as a word instead.
+ */
+function Clip({ row }: { row: Row }) {
+  const [broken, setBroken] = useState(false)
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const player = video.current
+    if (!player) return
+    const seen = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) void player.play().catch(() => undefined)
+      else player.pause()
+    })
+    seen.observe(player)
+    return () => seen.disconnect()
+  }, [row.file, broken])
+  if (broken) return <span className="dim">needs the server</span>
+  return row.clip === 'video' ? (
+    <video ref={video} key={row.file} src={fileUrl(row.file)} loop muted playsInline preload="metadata" disablePictureInPicture onError={() => setBroken(true)} />
+  ) : (
+    <img key={row.file} src={fileUrl(row.file)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />
+  )
+}
+
+/**
+ * One row of an entry. Pressing it opens its two texts for editing, with the caret in the one that was pressed.
+ * Where rows carry clips, the clip loops before the texts and opens large when pressed; a file dropped on
+ * the row, or chosen while it is open, becomes its clip once the server has it.
+ */
 function RowLine({ row, line }: { row: Row; line?: number }) {
-  const { layout, headings, rowOrder } = useShown()
+  const { id: catalog, layout, clips, rowOrder } = useShown()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled: rowOrder !== 'own' })
   const [editing, setEditing] = useState<'label' | 'detail' | null>(null)
-  const heading = headings && !row.detail
+  const [large, setLarge] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const sending = useUploads(row.id)[0]
+  const take = (file: File | undefined) => {
+    if (!file) return
+    addClip(row.id, file, (kept) => {
+      if (kept.kind !== 'image' && kept.kind !== 'video') return 'neither a picture nor a video'
+      setRowClip(catalog, row.id, { file: kept.id, small: kept.small ?? '', w: kept.w ?? 0, h: kept.h ?? 0, clip: kept.kind })
+    })
+  }
   return (
     <li
       ref={setNodeRef}
-      className={`cat-row${heading ? ' heading' : ''}${isDragging ? ' dragging' : ''}`}
+      className={`cat-row${isDragging ? ' dragging' : ''}`}
       style={{ transform: CSS.Translate.toString(transform), transition, gridRow: line }}
+      onDragOver={clips ? (event) => event.dataTransfer.types.includes('Files') && event.preventDefault() : undefined}
+      onDrop={
+        clips
+          ? (event) => {
+              if (event.dataTransfer.files.length === 0) return
+              event.preventDefault()
+              take(event.dataTransfer.files[0])
+            }
+          : undefined
+      }
     >
+      {clips && (
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept={CLIP_TYPES}
+          onChange={(event) => {
+            take(event.currentTarget.files?.[0])
+            event.currentTarget.value = ''
+          }}
+        />
+      )}
+      {sending ? (
+        <span className="cat-clip sending dim">
+          {sending.state === 'failed' ? (
+            <button type="button" onClick={() => dropUpload(sending.id)} title={sending.error ?? undefined}>
+              failed
+            </button>
+          ) : (
+            `${Math.round((100 * sending.sent) / Math.max(1, sending.size))}%`
+          )}
+        </span>
+      ) : (
+        row.file && (
+          <button type="button" className="cat-clip" aria-label={`Show larger: ${row.label || 'clip'}`} onClick={() => setLarge(true)}>
+            <Clip row={row} />
+          </button>
+        )
+      )}
+      {large && row.file && (
+        <Lightbox item={{ id: row.id, file: row.file, small: row.small, w: row.w, h: row.h, name: row.label || 'clip', video: row.clip === 'video' }} onClose={() => setLarge(false)} />
+      )}
       {editing ? (
-        <RowEditor row={row} start={editing} onClose={() => setEditing(null)} />
+        <RowEditor row={row} start={editing} onClose={() => setEditing(null)} onPick={clips ? () => picker.current?.click() : undefined} />
       ) : (
         <button
           type="button"
@@ -481,12 +568,12 @@ function RowLine({ row, line }: { row: Row; line?: number }) {
  * A row's two fields, with the way to delete it beside them. Saved once focus leaves them, or on Enter;
  * Escape saves nothing. Leaving the screen saves too. A row emptied of both keeps what it had.
  */
-function RowEditor({ row, start, onClose }: { row: Row; start: 'label' | 'detail'; onClose: () => void }) {
+function RowEditor({ row, start, onClose, onPick }: { row: Row; start: 'label' | 'detail'; onClose: () => void; onPick?: () => void }) {
   const { id: catalog, layout, suggest, words } = useShown()
   const [label, setLabel] = useState(row.label)
   const [detail, setDetail] = useState(row.detail)
   const box = useRef<HTMLDivElement>(null)
-  const del = useRef<HTMLButtonElement>(null)
+  const acts = useRef<HTMLSpanElement>(null)
   const settled = useRef(false)
   const write = () => {
     const next = { label: label.trim(), detail: detail.trim() }
@@ -511,7 +598,7 @@ function RowEditor({ row, start, onClose }: { row: Row; start: 'label' | 'detail
   )
   const onBlur = (event: FocusEvent) => {
     const to = event.relatedTarget
-    if (!box.current?.contains(to) && to !== del.current) save()
+    if (!box.current?.contains(to) && !acts.current?.contains(to)) save()
   }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') drop()
@@ -558,20 +645,43 @@ function RowEditor({ row, start, onClose }: { row: Row; start: 'label' | 'detail
         />
       </div>
       {/* A press with the mouse does not take the focus, so it does not first save the edit. */}
-      <button
-        ref={del}
-        type="button"
-        className="del warn"
-        onMouseDown={(event) => event.preventDefault()}
-        onBlur={onBlur}
-        onKeyDown={(event) => event.key === 'Escape' && drop()}
-        onClick={() => {
-          settled.current = true
-          deleteRow(catalog, row.entryId, row.id)
-        }}
-      >
-        delete
-      </button>
+      <span className={onPick ? 'cat-acts several' : 'cat-acts'} ref={acts} onMouseDown={(event) => event.preventDefault()} onBlur={onBlur} onKeyDown={(event) => event.key === 'Escape' && drop()}>
+        {onPick && (
+          <button
+            type="button"
+            className="del dim"
+            onClick={() => {
+              // The file is chosen, sent and given to the row on its own time: what was typed is saved first.
+              onPick()
+              save()
+            }}
+          >
+            {row.file ? 'change clip' : 'add clip'}
+          </button>
+        )}
+        {onPick && row.file && (
+          <button
+            type="button"
+            className="del dim"
+            onClick={() => {
+              setRowClip(catalog, row.id, null)
+              save()
+            }}
+          >
+            no clip
+          </button>
+        )}
+        <button
+          type="button"
+          className="del warn"
+          onClick={() => {
+            settled.current = true
+            deleteRow(catalog, row.entryId, row.id)
+          }}
+        >
+          delete
+        </button>
+      </span>
     </>
   )
 }

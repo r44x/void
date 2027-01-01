@@ -99,7 +99,7 @@ const CATALOG = {
   type: 'string',
   enum: Object.keys(CATALOGS),
   description:
-    'Which catalogue. Each holds entries with rows of a label and a detail. hardware: machines; part and model. games: platforms; game title and note. gym: programs; exercise and sets x reps (a row with no detail is a heading, such as a day). recipes: recipes; ingredient and amount.',
+    'Which catalogue. Each holds entries with rows of a label and a detail. hardware: machines; part and model. games: platforms; game title and note. gym: programs; exercise and sets x reps (a row marked "clip" has a picture or video of the movement, which the user adds in VOID). recipes: recipes; ingredient and amount.',
 }
 const ROWS = {
   type: 'array',
@@ -254,7 +254,7 @@ export function createMcp({ db, feeds, version, commit, now = Date.now }: McpOpt
       id: entry.id,
       name: String(entry.name ?? ''),
       ...(entry.note ? { note: String(entry.note) } : {}),
-      rows: own.map((row) => ({ id: row.id, label: String(row.label ?? ''), ...(row[detail] ? { detail: String(row[detail]) } : {}) })),
+      rows: own.map((row) => ({ id: row.id, label: String(row.label ?? ''), ...(row[detail] ? { detail: String(row[detail]) } : {}), ...(row.file ? { clip: true } : {}) })),
       ...(said.length > 0 ? { steps: said } : {}),
     }
   }

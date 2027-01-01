@@ -21,3 +21,10 @@ export const RECIPE_STEPS = 'recipeSteps'
 /** The longest name of an entry, and the longest label of a row. */
 export const MAX_ENTRY_NAME = 120
 export const MAX_LABEL = 80
+
+/**
+ * The row collections whose rows may carry a clip: a moving picture or a short video kept on the server with
+ * Vision's files (an exercise's movement). Such a row has `file`, the file's id, `small`, the id of its
+ * small picture if it has one, `w` and `h`, its size where known, and `clip`, "image" or "video".
+ */
+export const CLIP_ROWS: readonly string[] = ['gymExercises']

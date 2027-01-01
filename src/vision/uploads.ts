@@ -13,7 +13,7 @@ import { addFile } from './items.ts'
 
 export type Upload = {
   id: string
-  /** Where it is going: '' for the wall, or the id of a list. */
+  /** Where it is going: '' for the wall, or the id of a list, or of a row that takes it as its clip. */
   where: string
   name: string
   size: number
@@ -76,6 +76,11 @@ export function addFiles(files: (Blob & { name?: string })[], gone?: () => void)
 /** Queues pictures for a list, in the order given. `done` is called for each with what the server kept, to put it in the list. */
 export function addPictures(listId: string, files: (Blob & { name?: string })[], done: (file: VisionFile) => string | void): void {
   queue(files, listId, done)
+}
+
+/** Queues a file to become the clip of a row. `done` is called with what the server kept, to give it to the row. */
+export function addClip(rowId: string, file: Blob & { name?: string }, done: (file: VisionFile) => string | void): void {
+  queue([file], rowId, done)
 }
 
 function queue(files: (Blob & { name?: string })[], where: string, done: Job['done'], gone?: () => void): void {
