@@ -974,6 +974,270 @@ main.view-lists {
   gap: 0 16px;
 }
 
+/* ---- lists: the switch between its sub views ---- */
+
+.subviews {
+  flex: none;
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subviews a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: var(--row);
+  color: var(--dim);
+}
+
+.subviews a[aria-current='page'] {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.subviews :focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- lists: hardware ---- */
+
+main.view-hardware {
+  max-width: 960px;
+}
+
+.hw,
+.hw-panes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hw {
+  /* How wide the column of parts is. A phone gives the models more of its width. */
+  --hw-label: 12ch;
+}
+
+/* On a phone the two fields of a row being changed each take a line of their own: a model is long. */
+@media (max-width: 767px) {
+  .hw-edit {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .hw-edit .hw-label {
+    width: auto;
+  }
+}
+
+.hw-machine,
+.hw-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--row);
+  background: var(--bg);
+}
+
+.hw-machine.dragging,
+.hw-row.dragging {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--rule);
+}
+
+.hw-machine a {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: calc((var(--row) - 20px) / 2) 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.hw-machine a[aria-current='true'] {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.hw-name {
+  min-width: 0;
+}
+
+.hw-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: var(--row);
+  color: var(--dim);
+}
+
+.hw-detail {
+  display: flex;
+  flex-direction: column;
+}
+
+.hw-detail h2 {
+  align-items: center;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.hw-title {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row);
+  font-weight: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The name keeps its height while it is being changed, so the rows below stay where they are. */
+.hw-detail h2 .edit {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row);
+  font-weight: inherit;
+}
+
+.hw-fold {
+  flex: none;
+  min-height: var(--row);
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.hw-fold[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.hw-actions {
+  margin-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* A row reads across like a line of a table: the part, always as wide, then its model. */
+.hw-part,
+.hw-edit {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+}
+
+.hw-part {
+  align-items: baseline;
+  padding: calc((var(--row) - 20px) / 2) 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.hw-label {
+  flex: none;
+  width: var(--hw-label);
+}
+
+.hw-model {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Both fields start at the top of the row, whatever the height the model grows to. */
+.hw-edit {
+  align-items: flex-start;
+}
+
+.hw-edit .edit {
+  min-height: var(--row);
+  border-bottom-color: var(--rule);
+}
+
+/* Its text stands where the row's text stood, and it is as tall as what is written in it. */
+.hw-edit textarea.edit {
+  padding: calc((var(--row) - 20px) / 2) 0;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+
+.hw-edit .edit:focus {
+  border-bottom-color: var(--accent);
+}
+
+.hw-row > .handle {
+  align-self: flex-start;
+}
+
+/* The two fields stand in the table's own columns, after the mark that takes no part in them. */
+.hw-add .hw-label {
+  flex: none;
+  width: calc(var(--hw-label) - 26px);
+}
+
+.hw-add input:focus {
+  box-shadow: inset 0 -1px var(--accent);
+}
+
+.hw-note {
+  min-height: calc(var(--small-line) * 2 + 25px);
+  max-height: 40vh;
+  margin-top: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--text);
+  font-size: var(--small);
+  line-height: var(--small-line);
+  resize: none;
+  /* Grows with what is typed, where the browser can; elsewhere it scrolls. */
+  field-sizing: content;
+}
+
+/* With room for both, the machines stand on the left and the open one on the right, each scrolling by itself. */
+@media (min-width: 768px) {
+  main.view-hardware {
+    max-width: none;
+  }
+
+  .hw {
+    --hw-label: 15ch;
+    gap: 8px;
+    height: calc(100dvh - 80px);
+  }
+
+  .hw-panes {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(240px, 320px) minmax(0, 720px);
+    gap: 0 48px;
+    min-height: 0;
+  }
+
+  .hw-list,
+  .hw-detail {
+    min-height: 0;
+    padding-bottom: 24px;
+    overflow-y: auto;
+    /* Nothing moves aside when a machine grows long enough to scroll. */
+    scrollbar-gutter: stable;
+  }
+
+  /* A scrolling pane clips what it paints, so rings are drawn inside the rows. */
+  .hw-list :focus-visible,
+  .hw-detail :focus-visible {
+    outline-offset: -2px;
+  }
+
+  .lists-page .subviews,
+  .hw .subviews {
+    margin-bottom: 0;
+  }
+}
+
 /* With room for it, every list is on the page at once: a row of columns, each with its own tasks. */
 @media (min-width: 768px) {
   .app.on-lists {
@@ -984,13 +1248,21 @@ main.view-lists {
     max-width: none;
   }
 
-  /* The row fills the window below the top bar. More lists than fit scroll sideways; nothing scrolls the page.
-     It is exactly as wide as the rule under the top bar: the lists are cut where that rule ends, on both sides. */
+  /* The switch between sub views, then the row of lists, which fills the rest of the window below the top bar. */
+  .lists-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 80px);
+  }
+
+  /* More lists than fit scroll sideways; nothing scrolls the page.
+     The row is exactly as wide as the rule under the top bar: the lists are cut where that rule ends, on both sides. */
   .board {
+    flex: 1;
     display: flex;
     align-items: flex-start;
     gap: 0 40px;
-    height: calc(100dvh - 80px);
+    min-height: 0;
     padding: 0 0 10px;
     overflow: auto hidden;
   }
@@ -1937,6 +2209,8 @@ button.refresh[aria-busy='true'] {
 .home > .weather::-webkit-scrollbar,
 .stream::-webkit-scrollbar,
 .reader::-webkit-scrollbar,
+.hw-list::-webkit-scrollbar,
+.hw-detail::-webkit-scrollbar,
 .picker::-webkit-scrollbar,
 .article-body pre::-webkit-scrollbar,
 .article-body table::-webkit-scrollbar,
@@ -1953,6 +2227,8 @@ button.refresh[aria-busy='true'] {
 .home > .weather::-webkit-scrollbar-thumb,
 .stream::-webkit-scrollbar-thumb,
 .reader::-webkit-scrollbar-thumb,
+.hw-list::-webkit-scrollbar-thumb,
+.hw-detail::-webkit-scrollbar-thumb,
 .picker::-webkit-scrollbar-thumb,
 .article-body pre::-webkit-scrollbar-thumb,
 .article-body table::-webkit-scrollbar-thumb,
@@ -1969,6 +2245,8 @@ button.refresh[aria-busy='true'] {
   .home > .weather,
   .stream,
   .reader,
+  .hw-list,
+  .hw-detail,
   .picker,
   .article-body pre,
   .article-body table,

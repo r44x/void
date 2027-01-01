@@ -133,6 +133,29 @@ test('sync: a device gets back what it wrote, and another device gets it too', a
   assert.equal(nothingNew.body.rev, 1)
 })
 
+test('the export holds the lists with their tasks and the machines of Hardware with their rows, in order', async (t) => {
+  const { app, sync } = setup(t)
+  const first = await sync(0, [
+    { collection: 'lists', id: 'l1', ts: stamp(1), fields: { name: 'Main', position: 'a0' } },
+    { collection: 'todos', id: 't1', ts: stamp(2), fields: { listId: 'l1', text: 'Tea', done: true, position: 'a0' } },
+    { collection: 'hardware', id: 'h2', ts: stamp(3), fields: { name: 'HIVE FR (Apr 2016)', position: 'a1', note: 'in the loft' } },
+    { collection: 'hardware', id: 'h1', ts: stamp(4), fields: { name: 'ELIXR GB (Feb 2021)', position: 'a0' } },
+    { collection: 'hardwareParts', id: 'p2', ts: stamp(5), fields: { hardwareId: 'h1', label: 'CPU', model: 'AMD Ryzen 5 5600X', position: 'a1' } },
+    { collection: 'hardwareParts', id: 'p1', ts: stamp(6), fields: { hardwareId: 'h1', label: 'Case', model: 'Cooler Master NR200P', position: 'a0' } },
+    { collection: 'hardwareParts', id: 'p3', ts: stamp(7), fields: { hardwareId: 'h2', label: 'HDD', model: 'WD Black 1 To', position: 'a0' } },
+    { collection: 'hardwareParts', id: 'p4', ts: stamp(8), fields: { hardwareId: 'h2', label: 'gone', model: '', position: 'a1' } },
+    { collection: 'hardwareParts', id: 'p4', ts: stamp(9), deleted: true },
+  ])
+  assert.equal(first.status, 200)
+  assert.equal(first.body.refused, undefined)
+  const exported = (await (await app.request('/api/export/todos.json')).json()) as { lists: unknown; hardware: unknown }
+  assert.deepEqual(exported.lists, [{ name: 'Main', tasks: [{ text: 'Tea', done: true }] }])
+  assert.deepEqual(exported.hardware, [
+    { name: 'ELIXR GB (Feb 2021)', parts: [{ label: 'Case', model: 'Cooler Master NR200P' }, { label: 'CPU', model: 'AMD Ryzen 5 5600X' }] },
+    { name: 'HIVE FR (Apr 2016)', note: 'in the loft', parts: [{ label: 'HDD', model: 'WD Black 1 To' }] },
+  ])
+})
+
 test('sync: offline edits from two devices merge by field, and replays change nothing', async (t) => {
   const { sync } = setup(t)
   await sync(0, [{ collection: 'todos', id: 't1', ts: stamp(1), fields: { listId: 'l1', text: 'milk', done: false, position: 'a0' } }])

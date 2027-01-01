@@ -43,7 +43,7 @@ import {
 } from '../todos.ts'
 import { Icon } from '../icons.tsx'
 import { MAX_TEXT } from '../../shared/schema.ts'
-import { AddTodo, InlineEdit, Steady, Tick, TodoPicture, TodoText, useFollowAdded } from './parts.tsx'
+import { AddTodo, InlineEdit, ListsSwitch, Steady, Tick, TodoPicture, TodoText, useFollowAdded } from './parts.tsx'
 import { Lightbox } from '../vision/Lightbox.tsx'
 
 const NO_TODOS: Todo[] = []
@@ -61,10 +61,18 @@ export function TodosView({ listId }: { listId?: string }) {
   // With room for it, every list is on the page at once, side by side. A phone shows one at a time, picked from a row of names.
   const board = useMediaQuery('(min-width: 768px)')
 
-  if (board) return <Board lists={lists} todosByList={todosByList} mainId={mainId} wantedId={listId ?? (adding ? selected?.id : undefined)} adding={adding} />
+  if (board) {
+    return (
+      <div className="lists-page">
+        <ListsSwitch current="lists" />
+        <Board lists={lists} todosByList={todosByList} mainId={mainId} wantedId={listId ?? (adding ? selected?.id : undefined)} adding={adding} />
+      </div>
+    )
+  }
 
   return (
     <div className="todos">
+      <ListsSwitch current="lists" />
       <ListTabs lists={lists} selectedId={selected?.id} todosByList={todosByList} />
 
       {selected ? (

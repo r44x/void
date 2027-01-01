@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_TEXT } from '../../shared/schema.ts'
 import { Icon } from '../icons.tsx'
+import { Link } from '../router.tsx'
 import { isSeveralLines, pastedEntries } from '../pasted.ts'
 import { addPicture, addTodo, addTodos, type Todo } from '../todos.ts'
 import { fileUrl, smallUrl } from '../vision/item.ts'
@@ -45,6 +46,28 @@ export function Steady({ children, className }: { children: string; className?: 
         {children}
       </span>
     </span>
+  )
+}
+
+/** What Lists holds besides the lists themselves: sub views, each a page of its own under /lists. */
+const SUB_VIEWS = [
+  { id: 'lists', to: '/lists', label: 'lists' },
+  { id: 'hardware', to: '/lists/hardware', label: 'hardware' },
+] as const
+export type SubView = (typeof SUB_VIEWS)[number]['id']
+/** The words after /lists/ that are a sub view and so can never be the id of a list. */
+export const isSubView = (word: string | undefined): word is Exclude<SubView, 'lists'> => SUB_VIEWS.some((view) => view.id === word && view.id !== 'lists')
+
+/** The row of links at the top of Lists that goes from one sub view to another. */
+export function ListsSwitch({ current }: { current: SubView }) {
+  return (
+    <nav className="subviews" aria-label="Lists and its sub views">
+      {SUB_VIEWS.map((view) => (
+        <Link key={view.id} to={view.to} replace aria-current={view.id === current ? 'page' : undefined}>
+          <Steady>{view.label}</Steady>
+        </Link>
+      ))}
+    </nav>
   )
 }
 

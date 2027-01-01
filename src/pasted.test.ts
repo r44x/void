@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSeveralLines, MAX_PASTED, pastedEntries } from './pasted.ts'
+import { isSeveralLines, MAX_PASTED, pastedEntries, pastedMachine, pastedRows } from './pasted.ts'
 
 const texts = (pasted: string) => pastedEntries(pasted, 2000).map((entry) => entry.text)
 
@@ -46,4 +46,29 @@ test('one line, with or without a line break after it, is not several', () => {
   assert.equal(isSeveralLines('Tennis\n'), false)
   assert.equal(isSeveralLines('\n  \nTennis\n\n'), false)
   assert.equal(isSeveralLines('Tennis\nLooney Tunes'), true)
+})
+
+test('a block copied from a spreadsheet is a machine: its first line the name, the others its rows', () => {
+  const block = 'ELIXR GB (Feb 2021)\t\r\nCase\tCooler Master NR200P\r\nCPU\tAMD Ryzen 5 5600X 6 Core AM4\r\nMonitor #1\tSamsung Odyssey OLED G6 360Hz 27"\r\n\t\r\n'
+  assert.deepEqual(pastedMachine(block, 120, 80, 2000), {
+    name: 'ELIXR GB (Feb 2021)',
+    rows: [
+      { label: 'Case', model: 'Cooler Master NR200P' },
+      { label: 'CPU', model: 'AMD Ryzen 5 5600X 6 Core AM4' },
+      { label: 'Monitor #1', model: 'Samsung Odyssey OLED G6 360Hz 27"' },
+    ],
+  })
+  assert.deepEqual(pastedMachine('\n  PIPLEX  \n', 120, 80, 2000), { name: 'PIPLEX', rows: [] })
+  assert.equal(pastedMachine(' \n\t\n', 120, 80, 2000), null)
+})
+
+test('rows are read from cells, from "label: model", or from a label alone', () => {
+  assert.deepEqual(pastedRows('GPU\tMSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G\n\tSSD\t\tSamsung 970\t1 TB\nRAM: 16GB DDR5\nCooling\nRatio 16:9', 80, 2000), [
+    { label: 'GPU', model: 'MSI GTX970 Gaming 4G (4GB GDDR5) > MSI RTX 3060 Gaming X 12G' },
+    { label: 'SSD', model: 'Samsung 970 1 TB' },
+    { label: 'RAM', model: '16GB DDR5' },
+    { label: 'Cooling', model: '' },
+    { label: 'Ratio 16:9', model: '' },
+  ])
+  assert.deepEqual(pastedRows('a very long label\tmodel', 6, 3), [{ label: 'a very', model: 'mod' }])
 })

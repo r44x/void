@@ -13,6 +13,10 @@ export const COLLECTIONS: Record<string, Record<string, FieldType>> = {
    * files, see /api/vision/file), `small`, the id of its small copy, and `w` and `h`, its size; its `text` may be empty.
    */
   todos: { listId: 'string', text: 'string', note: 'string', done: 'boolean', position: 'string', file: 'string', small: 'string', w: 'number', h: 'number' },
+  /** Hardware, a sub view of Lists: a machine, whose name says all there is to say of it as a whole, with an optional note. */
+  hardware: { name: 'string', note: 'string', position: 'string' },
+  /** A row of a machine: which part (`label`) is which model. `hardwareId` is the machine's id. */
+  hardwareParts: { hardwareId: 'string', label: 'string', model: 'string', position: 'string' },
   /** Small key/value settings; the record id is the key. */
   settings: { value: 'string' },
   /** Whether an article has been read or saved; the record id is the article's id on the server. */

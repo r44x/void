@@ -75,8 +75,15 @@ export function changesSince(db: Db, since: number): SyncRecord[] {
   return rows.map(toRecord)
 }
 
-/** Every list with its tasks, in order, for the Export button. */
-export function exportTodos(db: Db): { exportedAt: string; lists: { name: string; tasks: { text: string; done: boolean }[] }[] } {
+type Exported = {
+  exportedAt: string
+  lists: { name: string; tasks: { text: string; done: boolean }[] }[]
+  /** The machines of Hardware with their rows. Left out while there are none. */
+  hardware?: { name: string; note?: string; parts: { label: string; model: string }[] }[]
+}
+
+/** Every list with its tasks, and every machine of Hardware with its rows, in order, for the Export button. */
+export function exportTodos(db: Db): Exported {
   const live = (collection: string) =>
     (db.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').all(collection) as { id: string; data: string }[]).map((row) => ({
       id: row.id,
@@ -85,8 +92,15 @@ export function exportTodos(db: Db): { exportedAt: string; lists: { name: string
   const inOrder = <T extends { id: string; position?: string }>(rows: T[]) =>
     rows.sort((a, b) => (a.position === b.position ? (a.id < b.id ? -1 : 1) : String(a.position) < String(b.position) ? -1 : 1))
   const todos = inOrder(live('todos'))
+  const parts = inOrder(live('hardwareParts'))
+  const hardware = inOrder(live('hardware')).map((machine) => ({
+    name: String(machine.name ?? ''),
+    ...(typeof machine.note === 'string' && machine.note ? { note: machine.note } : {}),
+    parts: parts.filter((part) => part.hardwareId === machine.id).map((part) => ({ label: String(part.label ?? ''), model: String(part.model ?? '') })),
+  }))
   return {
     exportedAt: new Date().toISOString(),
+    ...(hardware.length > 0 ? { hardware } : {}),
     lists: inOrder(live('lists')).map((list) => ({
       name: String(list.name ?? ''),
       tasks: todos.filter((todo) => todo.listId === list.id).map((todo) => ({ text: String(todo.text ?? ''), done: todo.done === true })),

@@ -8,12 +8,13 @@ import { formatDay, formatTime } from './format.ts'
 import { useMinute } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { FeedsView } from './views/FeedsView.tsx'
+import { HardwareView } from './views/HardwareView.tsx'
 import { HomeView } from './views/HomeView.tsx'
 import { SettingsView } from './views/SettingsView.tsx'
 import { TodosView } from './views/TodosView.tsx'
 import { VisionView } from './views/VisionView.tsx'
 import { WeatherView } from './views/WeatherView.tsx'
-import { Steady } from './views/parts.tsx'
+import { isSubView, Steady } from './views/parts.tsx'
 
 type View = 'home' | 'feeds' | 'lists' | 'vision' | 'weather' | 'settings'
 
@@ -72,6 +73,9 @@ export function App() {
   // What is waiting behind each tab: articles not read, tasks not done.
   const unread = useUnreadCount()
   const openTasks = useOpenTaskCount()
+  // Lists holds pages that are not lists, each under a word of its own: /lists/hardware.
+  const second = path.split('/')[2]
+  const subView = view === 'lists' && isSubView(second) ? second : null
   const waiting = { home: 0, feeds: unread, lists: openTasks, vision: 0, weather: 0, settings: 0 } satisfies Record<View, number>
 
   const tabs = TABS.map(({ id, path: to, label, icon }) => (
@@ -106,10 +110,11 @@ export function App() {
         </Link>
       </header>
 
-      <main className={view === 'settings' || view === 'weather' || view === 'vision' ? `view-${view} scroll-page` : `view-${view}`}>
+      <main className={view === 'settings' || view === 'weather' || view === 'vision' ? `view-${view} scroll-page` : subView ? `view-${subView}` : `view-${view}`}>
         {view === 'home' && <HomeView />}
         {view === 'feeds' && <FeedsView section={path.split('/')[2]} />}
-        {view === 'lists' && <TodosView listId={path.split('/')[2]} />}
+        {view === 'lists' && !subView && <TodosView listId={path.split('/')[2]} />}
+        {subView === 'hardware' && <HardwareView machineId={path.split('/')[3]} />}
         {view === 'vision' && <VisionView />}
         {view === 'weather' && <WeatherView />}
         {view === 'settings' && <SettingsView toStatus={path.split('/')[2] === 'status'} />}
