@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { iconOf, type CatalogId } from '../../shared/catalogs.ts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CatalogId } from '../../shared/catalogs.ts'
 import { setEntryIcon, type Entry } from '../catalogs.ts'
+import { emojiIn, nameEmoji, searchEmoji, type Named } from '../emoji.ts'
+import { useKeyboardInset } from '../vision/ItemPanel.tsx'
 import { fileUrl, smallUrl } from '../vision/item.ts'
 import { addIcon, dropUpload, useUploads } from '../vision/uploads.ts'
 
 /**
- * The icons offered for each catalogue, its own kind first. Any other character can be typed: the field
- * under them takes whatever the keyboard of the device gives, which is where every emoji is.
+ * The icons offered for each catalogue before anything is searched for, its own kind first.
  */
 const OFFERED: Record<CatalogId, string[]> = {
   hardware: ['🖥️', '💻', '📱', '📺', '🖨️', '⌨️', '🖱️', '🎧', '📷', '📡', '💾', '🔌', '🔋', '🕹️', '⌚', '🏠'],
@@ -96,17 +97,18 @@ export function EntryIcon({ catalog, entry }: { catalog: CatalogId; entry: Entry
   )
 }
 
-/** Where every emoji is, on a keyboard with keys: said beside the field, since nothing on a page can open it. */
-function keysForEmoji(): string | null {
-  const device = navigator.userAgent
-  if (/Windows/.test(device)) return 'Win + . for all of them'
-  if (/Macintosh/.test(device)) return 'Ctrl + Cmd + Space for all of them'
-  return null
+/** Every emoji with its names, fetched the first time a picker opens: too much to load with the app. */
+let named: Promise<Named[]> | undefined
+function loadNamed(): Promise<Named[]> {
+  named ??= import('emojilib').then((data) => nameEmoji(data.default))
+  // A failed fetch is tried again by the next picker.
+  named.catch(() => (named = undefined))
+  return named
 }
 
 /**
- * Chooses an entry's icon: one of those offered, any character typed into the field, or a picture from the
- * device. A choice is taken at once and closes the picker. A sheet from the bottom on a phone, a panel elsewhere.
+ * Chooses an entry's icon: one of those offered, one found by its name, an emoji typed or pasted into the
+ * field, or a picture from the device. A choice is taken at once and closes the picker. A sheet from the bottom on a phone, a panel elsewhere.
  */
 function IconPicker(props: { catalog: CatalogId; entry: Entry; onClose: () => void; onIcon: (icon: string) => void; onFile: (file: File) => void }) {
   const { catalog, entry, onClose, onIcon, onFile } = props
@@ -123,12 +125,27 @@ function IconPicker(props: { catalog: CatalogId; entry: Entry; onClose: () => vo
     onIcon(icon)
     onClose()
   }
-  const offered = [...OFFERED[catalog], ...OTHERS.filter((one) => !OFFERED[catalog].includes(one))]
-  const keys = keysForEmoji()
+  const [typed, setTyped] = useState('')
+  const [all, setAll] = useState<Named[] | null>(null)
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    let open = true
+    loadNamed().then(
+      (names) => open && setAll(names),
+      () => open && setMissing(true),
+    )
+    return () => void (open = false)
+  }, [])
+  const inset = useKeyboardInset()
+  const searching = typed.trim() !== ''
+  const shown: { emoji: string; name?: string }[] = searching
+    ? searchEmoji(all ?? [], typed)
+    : [...OFFERED[catalog], ...OTHERS.filter((one) => !OFFERED[catalog].includes(one))].map((emoji) => ({ emoji }))
   return (
     <dialog
       ref={dialog}
       className="sheet icon-picker"
+      style={inset ? { marginBottom: inset } : undefined}
       tabIndex={-1}
       aria-label={`Icon of ${entry.name}`}
       onClose={onClose}
@@ -141,26 +158,36 @@ function IconPicker(props: { catalog: CatalogId; entry: Entry; onClose: () => vo
           <span>{entry.name}</span>
           <span className="dim">icon</span>
         </p>
+        {/* Words search; an emoji, from the device's own panel or pasted, is taken as it is. */}
+        <input
+          ref={field}
+          className="icon-typed"
+          aria-label="Search emoji by name"
+          placeholder="search by name, or type an emoji"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="done"
+          value={typed}
+          onChange={(event) => {
+            const emoji = emojiIn(event.currentTarget.value)
+            if (emoji) choose(emoji)
+            else setTyped(event.currentTarget.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (searching && shown[0]) choose(shown[0].emoji)
+          }}
+        />
         <div className="icon-grid">
-          {offered.map((icon) => (
-            <button key={icon} type="button" aria-pressed={entry.icon === icon} onClick={() => choose(icon)}>
-              {icon}
+          {shown.map(({ emoji, name }) => (
+            <button key={emoji} type="button" title={name} aria-label={name} aria-pressed={entry.icon === emoji} onClick={() => choose(emoji)}>
+              {emoji}
             </button>
           ))}
+          {searching && shown.length === 0 && (all || missing) && <p className="dim">{all ? 'no emoji by that name' : 'the names could not be loaded'}</p>}
         </div>
-        <label className="icon-typed">
-          <input
-            ref={field}
-            aria-label="Any emoji or character"
-            placeholder="or type any emoji"
-            autoComplete="off"
-            onChange={(event) => {
-              const icon = iconOf(event.currentTarget.value)
-              if (icon) choose(icon)
-            }}
-          />
-          {keys && <span className="dim">{keys}</span>}
-        </label>
         <input
           ref={files}
           type="file"

@@ -18,7 +18,7 @@ import { playVideo, toggleTrack, usePlaying } from './player.ts'
 const WHAT: Record<Item['kind'], string> = { note: 'note', image: 'image', link: 'link', audio: 'track', video: 'video', file: 'file' }
 
 /** How much of the bottom of the window the on-screen keyboard covers, so the sheet can stand on top of it. */
-function useKeyboardInset(): number {
+export function useKeyboardInset(): number {
   const [inset, setInset] = useState(0)
   useEffect(() => {
     const view = window.visualViewport
